@@ -1,11 +1,33 @@
-let pins=read('fjord.pins',[]).filter(id=>Object.prototype.hasOwnProperty.call(apps,id));
+const savedPins=read('fjord.pins',[]);
+let pins=(Array.isArray(savedPins)?savedPins:[]).filter(id=>Object.prototype.hasOwnProperty.call(apps,id));
 let cleanup,toast;
 function notice(message){
   clearTimeout(toast);
   find('aside').textContent=message;
   toast=setTimeout(()=>find('aside').textContent='',3500);
 }
-const full=()=>document.fullscreenElement||document.webkitFullscreenElement;
+const cockpit=window.VolvoCockpit;
+const embedded=typeof cockpit?.setFullscreen==='function' && typeof cockpit?.closeDrawer==='function';
+let expanded=false;
+const full=()=>embedded?expanded:!!(document.fullscreenElement||document.webkitFullscreenElement);
+window.addEventListener('fjord-layout',e=>{
+  if(!embedded)return;
+  expanded=e.detail===true;
+  sync();
+});
+if(embedded){
+  document.body.classList.add('embedded');
+  const close=button('Đóng',()=>cockpit.closeDrawer(),find('nav'));
+  close.id='close';
+  find('nav').insertBefore(close,find('#full'));
+  main.addEventListener('click',e=>{
+    const link=e.target.closest('a.link');
+    if(!link||link.protocol!=='https:')return;
+    e.preventDefault();
+    if(link.hostname==='www.youtube.com' && cockpit.openYoutube)cockpit.openYoutube();
+    else cockpit.openUrl(link.href,expanded);
+  });
+}
 function sync(){
   const btn=find('#full');
   btn.title=full()?'Thu nhỏ':'Toàn màn hình';
@@ -14,6 +36,7 @@ function sync(){
   btn.innerHTML=`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"><path d="${path}"/></svg>`;
 }
 find('#full').onclick=async()=>{
+  if(embedded){cockpit.setFullscreen(!expanded);return;}
   const root=document.documentElement;
   try{
     if(full())await (document.exitFullscreen||document.webkitExitFullscreen).call(document);
@@ -44,7 +67,18 @@ function route(){
   const pin=find('#pin');
   pin.hidden=!known;
   window.scrollTo(0,0);
-  if(!known)return home();
+  if(!known){
+    home();
+    if(embedded){
+      const row=document.createElement('div');
+      row.className='native-actions';
+      button('Trang chủ',()=>cockpit.goHome(),row);
+      button('Nhạc',()=>cockpit.openMusic(),row);
+      button('Camera',()=>cockpit.openCamera(),row);
+      main.append(row);
+    }
+    return;
+  }
   function refresh(){
     pin.textContent=pins.includes(id)?'★':'☆';
     pin.setAttribute('aria-label',pins.includes(id)?'Bỏ ghim':'Ghim vào trang chủ');
@@ -61,7 +95,7 @@ function route(){
   if(items){
     main.insertAdjacentHTML('beforeend','<div class="grid">'+Object.entries(items).map(([title,host])=>
       `<a class="link" href="https://${host}" target="_blank" rel="noopener noreferrer">${title}<span>↗</span></a>`
-    ).join('')+'</div><p>Đóng thẻ mới để trở về Fjord.</p>');
+    ).join('')+'</div>'+(embedded?'':'<p>Đóng thẻ mới để trở về Fjord.</p>'));
     return;
   }
   main.insertAdjacentHTML('beforeend','<section class="panel"></section>');

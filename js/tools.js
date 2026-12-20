@@ -159,14 +159,25 @@ for(const id of ['timer','watch','focus']){
       find('.big').textContent=seconds<0?'—':Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
     }
     draw();
-    const tick=setInterval(draw,250);
+    const tick=setInterval(()=>{if(start!==null&&!document.hidden)draw()},500);
     return ()=>clearInterval(tick);
   };
 }
 mounts.world=panel=>{
   const zones=['Asia/Ho_Chi_Minh','Asia/Shanghai','Asia/Tokyo','Europe/London','Europe/Paris','America/New_York','America/Los_Angeles','Australia/Sydney'];
+  const rows=zones.map(zone=>{
+    const row=document.createElement('div');
+    row.className='row';
+    const city=document.createElement('span'),time=document.createElement('strong');
+    city.textContent=zone.split('/')[1].replaceAll('_',' ');
+    row.append(city,time);
+    panel.append(row);
+    return {time,format:new Intl.DateTimeFormat('vi-VN',{timeZone:zone,hour:'2-digit',minute:'2-digit',second:'2-digit'})};
+  });
   function draw(){
-    panel.innerHTML=zones.map(zone=>'<div class="row"><span>'+zone.split('/')[1].replaceAll('_',' ')+'</span><strong>'+new Date().toLocaleTimeString('vi-VN',{timeZone:zone})+'</strong></div>').join('');
+    if(document.hidden)return;
+    const now=Date.now();
+    for(const {time,format} of rows)time.textContent=format.format(now);
   }
   draw();
   const tick=setInterval(draw,1000);

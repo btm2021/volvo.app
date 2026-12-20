@@ -61,3 +61,14 @@ nav [hidden]{display:none!important}
 @media(orientation:landscape) and (min-width:650px){.apps{grid-template-columns:repeat(5,minmax(0,1fr));max-width:1150px}}
 @media(max-height:560px){nav,main{padding-block:6px}.apps{margin:4px auto;row-gap:18px}.board{width:min(100%,max(225px,52vh))}}
 @media(prefers-reduced-motion:reduce){.apps,.panel,.grid:not(.apps){animation:none}.glyph{transition:none}}
+body.embedded{min-height:100vh;min-height:100dvh;overscroll-behavior:contain}
+.embedded nav{gap:6px;flex-wrap:wrap;padding:6px 10px}
+.embedded nav button,.embedded #home{min-height:48px;padding:6px 10px;letter-spacing:0}
+.embedded #close{margin-left:auto}
+.embedded #full{min-width:48px}
+.embedded main{padding:8px clamp(8px,3vw,32px) 18px}
+.embedded .apps{row-gap:clamp(14px,3vh,34px)}
+.embedded .tile{font-size:clamp(16px,3vw,21px)}
+.native-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:20px auto}
+.native-actions button{flex:1;padding:8px;max-width:200px;background:#131930ce}
+@media(max-width:340px){.embedded nav button,.embedded #home{padding:6px;font-size:15px}.embedded .apps{grid-template-columns:repeat(3,minmax(0,1fr))}}
