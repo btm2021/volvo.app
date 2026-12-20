@@ -868,6 +868,59 @@
       color: var(--app-text-muted);
       font-size: 14px;
     }
+
+    .home-screen { justify-content: flex-start; }
+    .app-grid { margin-top: auto; flex-shrink: 0; }
+    .full-toggle {
+      display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+      min-width: 50px; min-height: 50px; border: 0; border-radius: 18px;
+      font: 600 16px var(--font-sans); background: transparent; color: var(--app-accent);
+      cursor: pointer; touch-action: manipulation;
+    }
+    .home-screen .full-toggle {
+      margin: 28px auto auto; padding: 0 22px; background: #101a32ce; color: white;
+      border: 1px solid #ffffff42; flex-shrink: 0;
+    }
+    .full-toggle svg { width: 23px; height: 23px; }
+    #fullNotice {
+      position: fixed; z-index: 120; bottom: 16px; left: 50%; transform: translateX(-50%);
+      background: #122039; color: white; width: min(90%, 460px); border-radius: 16px;
+      padding: 16px; text-align: center; pointer-events: none;
+    }
+    #fullNotice:empty { display: none; }
+    .expanded .app-overlay { padding: 0; }
+    .expanded .app-window { max-width: none; height: 100%; border: 0; border-radius: 0; }
+    .choices, .play { max-width: 800px; margin: auto; }
+    .choices { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr)); }
+    .choices > *, .play button {
+      font: 600 18px var(--font-sans); color: var(--app-text); background: var(--app-card);
+      border: 1px solid var(--app-border); border-radius: 18px; padding: 14px;
+      cursor: pointer; text-decoration: none; touch-action: manipulation;
+    }
+    .choices > * { display: flex; min-height: 88px; align-items: center; gap: 14px; }
+    .choices b {
+      display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px;
+      color: white; background: var(--tone); font-size: 16px;
+    }
+    .choices span { margin-left: auto; color: var(--app-accent); }
+    .choices > :active, .play button:active, .full-toggle:active { opacity: .65; }
+    .choice-note, .play p { margin: 18px auto; max-width: 660px; text-align: center; line-height: 1.5; }
+    .play .row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .play .board {
+      display: grid; grid-template-columns: repeat(3,1fr); width: min(100%, 56vh, 520px);
+      gap: 8px; margin: 16px auto;
+    }
+    .play .board button {
+      aspect-ratio: 1; padding: 0; min-width: 0; min-height: 44px;
+      font-size: clamp(26px,6vh,58px); color: var(--app-accent);
+    }
+    .play .board .other { color: var(--app-danger); }
+    .play .board .lit { background: #ffcb60; color: #372400; }
+    @media (max-height: 520px) {
+      .app-grid { gap: 14px; }
+      .home-screen { padding-block: 12px; }
+      .home-screen .full-toggle { margin-top: 12px; }
+    }
   </style>
 </head>
 <body>
@@ -877,7 +930,9 @@
   <!-- Màn hình chính tối giản (Chỉ có lưới App) -->
   <main id="homeScreen" class="home-screen">
     <div id="appGrid" class="app-grid" role="list"></div>
+    <button class="full-toggle" type="button"></button>
   </main>
+  <div id="fullNotice" role="status"></div>
 
   <!-- Cửa sổ hiển thị Mini-App -->
   <div id="appOverlay" class="app-overlay" aria-hidden="true">
@@ -888,7 +943,7 @@
           <span>Đóng</span>
         </button>
         <div id="appTitle" class="app-title">Ứng dụng</div>
-        <div style="width: 40px;"></div>
+        <button class="full-toggle" type="button"></button>
       </div>
       <div id="appBody" class="app-body"></div>
     </div>
@@ -1681,7 +1736,183 @@
     /* ==========================================================================
        5. DANH SÁCH ỨNG DỤNG (APP REGISTRY) - DỄ DÀNG THÊM BỚT MINI-APP
        ========================================================================== */
+    // Keep the document fullscreen across app switches. Expand the panel even on restricted browsers.
+    const root = document.documentElement;
+    const nativeFull = () => document.fullscreenElement || document.webkitFullscreenElement;
+    let panelOnly = false;
+    let noticeTimer;
+    function syncFull() {
+      const expanded = !!nativeFull() || panelOnly;
+      root.classList.toggle('expanded', expanded);
+      const label = expanded ? 'Thu nhỏ' : 'Toàn màn hình';
+      const path = expanded ? 'M9 3v6H3m18 0h-6V3m0 18v-6h6M3 15h6v6' : 'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6';
+      document.querySelectorAll('.full-toggle').forEach(btn => {
+        btn.setAttribute('aria-label', label);
+        btn.title = label;
+        btn.innerHTML = lineIcon(path) + (btn.closest('.home-screen') ? label : '');
+      });
+    }
+    function expandPanel() {
+      panelOnly = true;
+      syncFull();
+      const note = document.getElementById('fullNotice');
+      note.textContent = 'Trình duyệt giới hạn toàn màn hình. Ứng dụng sẽ dùng hết vùng hiển thị của trang.';
+      clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(() => note.textContent = '', 4000);
+    }
+    async function toggleFull() {
+      document.getElementById('fullNotice').textContent = '';
+      if (panelOnly) {
+        panelOnly = false;
+        syncFull();
+        return;
+      }
+      try {
+        if (nativeFull()) await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+        else await (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+      } catch {
+        if (!nativeFull()) expandPanel();
+      }
+      syncFull();
+    }
+    function lineIcon(path) {
+      return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${path}"/></svg>`;
+    }
+    document.querySelectorAll('.full-toggle').forEach(btn => btn.onclick = toggleFull);
+    for (const event of ['fullscreenchange', 'webkitfullscreenchange']) {
+      document.addEventListener(event, () => { panelOnly = false; syncFull(); });
+    }
+    for (const event of ['fullscreenerror', 'webkitfullscreenerror']) {
+      document.addEventListener(event, () => { if (!nativeFull()) expandPanel(); });
+    }
+    syncFull();
+
+    const sites={
+     news:[['VnExpress','vnexpress.net'],['Tuổi Trẻ','tuoitre.vn'],['Thanh Niên','thanhnien.vn'],['Dân trí','dantri.com.vn'],['VietNamNet','vietnamnet.vn'],['VTV News','vtv.vn']],
+     movies:[['FPT Play','fptplay.vn'],['VieON','vieon.vn'],['Galaxy Play','galaxyplay.vn'],['Netflix','www.netflix.com'],['Prime Video','www.primevideo.com'],['YouTube','www.youtube.com']]
+    };
+    const games={xo:'Cờ X/O',pairs:'Tìm cặp',lights:'Tắt đèn'};
+
+    const tones = ['#ab204d','#1463aa','#147960','#935128','#7548b8','#bd313a'];
+    function mountSites(container, group) {
+      container.innerHTML = '<div class="choices">' + sites[group].map(([name,host],i) =>
+        `<a href="https://${host}/" target="_blank" rel="noopener noreferrer">
+           <b style="--tone:${tones[i]}">${name.slice(0,2).toUpperCase()}</b>${name}<span aria-hidden="true">↗</span>
+         </a>`).join('') + '</div><p class="choice-note">Trang mở trong thẻ mới. Đóng thẻ để trở về. Chỉ sử dụng khi xe đã đỗ.</p>';
+    }
+
+    function mountGames(main) {
+      let pending;
+      const $ = selector => main.querySelector(selector);
+      function menu() {
+        clearTimeout(pending);
+        main.innerHTML = '<div class="choices">' + Object.entries(games).map(([key,title],i) =>
+          `<button type="button" data-game="${key}"><b style="--tone:${tones[i]}">${['X O','◆','☀'][i]}</b>${title}<span>›</span></button>`
+        ).join('') + '</div><p class="choice-note">Chơi ngoại tuyến khi xe đã đỗ.</p>';
+        main.querySelectorAll('[data-game]').forEach(btn => btn.onclick = () => play(btn.dataset.game));
+      }
+      function play(id){
+        clearTimeout(pending);
+        const help={xo:'Hai người lần lượt chạm ô trống. Xếp ba dấu thẳng hàng để thắng.',pairs:'Lật hai ô mỗi lượt để tìm sáu cặp giống nhau.',lights:'Chạm một ô để đảo trạng thái ô đó và các ô sát cạnh. Tắt hết đèn để thắng.'};
+        main.innerHTML=`<div class="play" aria-label="${games[id]}"><div class="row"><button id="menu">‹ Game</button><strong id="score" role="status"></strong><button id="reset">Chơi lại</button></div><div class="board"></div><p>${help[id]}</p></div>`;
+        $('#menu').onclick=menu;
+        $('#reset').onclick=()=>play(id);
+        const score=s=>$('#score').textContent=s;
+        const size=id==='pairs'?12:9;
+        const cells=Array.from({length:size},(_,i)=>{
+          const b=document.createElement('button');
+          b.setAttribute('aria-label','Ô '+(i+1));
+          $('.board').append(b);
+          return b;
+        });
+        let moves=0,done=false;
+        if(id==='xo'){
+          const lines=['012','345','678','036','147','258','048','246'];
+          score('Lượt X');
+          cells.forEach((b,i)=>b.onclick=()=>{
+            if(done||b.textContent)return;
+            const mark=moves++%2?'O':'X';
+            b.textContent=mark;
+            b.classList.toggle('other',mark==='O');
+            const win=lines.find(line=>[...line].every(j=>cells[j].textContent===mark));
+            if(win){
+              done=true;
+              [...win].forEach(j=>cells[j].className='lit');
+              score(mark+' thắng!');
+            }else score(moves===9?'Hòa!':mark==='X'?'Lượt O':'Lượt X');
+          });
+        }else if(id==='pairs'){
+          $('.board').style.gridTemplateColumns='repeat(4,1fr)';
+          const deck=Array.from('★●◆▲♥✿'.repeat(2));
+          for(let i=11;i>0;i--){
+            const j=Math.floor(Math.random()*(i+1));
+            [deck[i],deck[j]]=[deck[j],deck[i]];
+          }
+          let first=null,locked=false,pairs=0;
+          score('0 / 6 cặp');
+          cells.forEach((b,i)=>b.onclick=()=>{
+            if(locked||b.textContent)return;
+            b.textContent=deck[i];
+            if(!first){first=b;return}
+            moves++;
+            if(first.textContent===b.textContent){
+              first.className=b.className='lit';
+              first=null;
+              pairs++;
+            }else{
+              locked=true;
+              pending=setTimeout(()=>{first.textContent=b.textContent='';first=null;locked=false},750);
+            }
+            score(pairs===6?'Thắng sau '+moves+' lượt!':pairs+' / 6 cặp · '+moves+' lượt');
+          });
+        }else{
+          function toggle(i){
+            cells.forEach((b,j)=>{
+              if(Math.abs(i%3-j%3)+Math.abs(Math.floor(i/3)-Math.floor(j/3))<=1)
+                b.setAttribute('aria-pressed',b.classList.toggle('lit'));
+            });
+          }
+          // Start from a solved board so every puzzle is reachable.
+          for(let i=0;i<9;i++)if(Math.random()<.5)toggle(i);
+          if(!$('.lit'))toggle(4);
+          score('0 lượt');
+          cells.forEach((b,i)=>b.onclick=()=>{
+            if(done)return;
+            toggle(i);
+            done=!$('.lit');
+            score((done?'Thắng sau ':'')+(++moves)+' lượt');
+          });
+        }
+      }
+      menu();
+      return () => clearTimeout(pending);
+    }
+
     const APP_REGISTRY = [
+      {
+        id: 'news',
+        name: 'Đọc báo',
+        dock: false,
+        bg: 'linear-gradient(145deg, #1976dc, #004499)',
+        icon: lineIcon('M3 4h14v14a2 2 0 0 0 4 0V8h-4M3 4v14a2 2 0 0 0 2 2h14M7 8h6v4H7zM7 16h6'),
+        mount: container => mountSites(container, 'news')
+      },
+      {
+        id: 'movies',
+        name: 'Xem phim',
+        dock: false,
+        bg: 'linear-gradient(145deg, #fa5464, #a70f48)',
+        icon: lineIcon('M3 9h18v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 9 2 5l18-3 1 4zM8 4l3 3m3-4 3 3m-7 6 5 3-5 3z'),
+        mount: container => mountSites(container, 'movies')
+      },
+      {
+        id: 'games',
+        name: 'Trò chơi',
+        dock: false,
+        bg: 'linear-gradient(145deg, #915bff, #4926ac)',
+        icon: lineIcon('M8 6h8q4 0 5 5l1 6q-1 5-5 1l-2-2H9l-2 2q-4 4-5-1l1-6q1-5 5-5zM6 11h4m-2-2v4m7-1h.1m2-2h.1'),
+        mount: mountGames
+      },
       {
         id: 'calculator',
         name: 'Máy tính',
