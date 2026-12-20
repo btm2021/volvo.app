@@ -5,14 +5,27 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0c151c">
 <title>Fjord · S90</title>
-<link rel="stylesheet" href="fjord.css">
-<script defer src="js/catalog.js"></script>
-<script defer src="js/icons.js"></script>
-<script defer src="js/games.js"></script>
-<script defer src="js/tools.js"></script>
-<script defer src="js/shell.js"></script>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'">
+<script>
+  // Use a fresh resource URL for each cockpit launch without reloading an active tool.
+  const revision = new URLSearchParams(location.search).get('launch');
+  const fresh = path => revision ? path + '?v=' + encodeURIComponent(revision) : path;
+  const css = document.createElement('link');
+  css.rel = 'stylesheet';
+  css.href = fresh('fjord.css');
+  document.head.append(css);
+</script>
 </head>
 <body>
 <header><nav><a href="#" id="home" hidden>‹ Trở lại</a><button id="pin" hidden></button><button id="full">⛶ Toàn màn hình</button></nav></header>
 <main></main><aside role="status"></aside>
+<script>
+  for(const file of ['catalog','icons','games','tools','shell']){
+    const script = document.createElement('script');
+    script.async = false;
+    script.src = fresh('js/' + file + '.js');
+    script.onerror = () => { document.querySelector('aside').textContent = 'Không tải được ứng dụng. Hãy tải lại trang.'; };
+    document.body.append(script);
+  }
+</script>
 </body></html>
