@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 360" preserveAspectRatio="xMidYMid slice">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#497991"/><stop offset=".55" stop-color="#ffc798"/><stop offset="1" stop-color="#bce4e2"/></linearGradient>
+<linearGradient id="sea" x2="0" y2="1"><stop stop-color="#8ec9c9"/><stop offset="1" stop-color="#174a62"/></linearGradient>
+<path id="pine" d="M0 0L-7 24H-3L-12 40H-6L-17 58H17L6 40H12L3 24H7Z"/>
+</defs>
+<path fill="url(#sky)" d="M0 0H1000V360H0Z"/>
+<circle cx="670" cy="124" r="49" fill="#fff1c9"/>
+<path fill="#7e8899" d="M0 124L213 47 428 172 538 96 698 203 850 97 1000 130V260H0Z"/>
+<path fill="#e8d9ce" d="M472 142L538 96 606 142 541 116 526 129 519 120Z"/>
+<path fill="#385e72" d="M0 125L234 78 378 170 451 147 610 223 750 173 910 82 1000 99V245H0Z"/>
+<path fill="url(#sea)" d="M0 222H1000V360H0Z"/>
+<path fill="#f8d5ae" d="M561 224H745L650 228ZM609 235H713L653 239ZM590 250H686L642 253Z"/>
+<path fill="#183e50" d="M0 64L241 132 319 195 572 248 0 305ZM1000 88L854 161 789 222 698 247 1000 229Z"/>
+<g fill="#0c2936"><path d="M0 182L243 217 567 360H0ZM1000 203L854 274 592 360H1000Z"/>
+<use href="#pine" transform="translate(887 171) scale(2)"/><use href="#pine" transform="translate(930 121) scale(2.4)"/><use href="#pine" transform="translate(980 54) scale(3.5)"/><use href="#pine" transform="translate(839 232)"/><use href="#pine" transform="translate(796 249)"/></g>
+</svg>
