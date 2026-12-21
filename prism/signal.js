@@ -57,7 +57,7 @@ window.rhythm=(()=>{
   }
   const position=()=>media?media.currentTime*1000:ms+(playing?Math.min(1500,performance.now()-stamp):0);
   function progress(value){if(Number.isFinite(value)){ms=value;stamp=performance.now()}}
-  function status(on){progress(position());playing=on}
+  function status(on){window.fjordOutput?.status(on&&!media);progress(position());playing=on}
   function band(lo,hi){
     const hz=context.sampleRate/fft.fftSize;
     const start=Math.ceil(lo/hz),end=Math.min(bytes.length,Math.ceil(hi/hz));
@@ -73,6 +73,8 @@ window.rhythm=(()=>{
       const bass=band(35,180),mid=band(180,2400),high=band(2400,12500);
       return {bass,mid,high,level:.5*bass+.35*mid+.15*high};
     }
+    const output=window.fjordOutput?.sample();
+    if(output)return output;
     if(!wave||performance.now()-stamp>1500)return idle;
     const x=Math.max(0,Math.min(1,position()/duration))*(wave.length-1);
     const i=Math.floor(x);

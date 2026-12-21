@@ -48,6 +48,7 @@ window.rhythm=(()=>{
     base=ms;stamp=clock();
   }
   function status(on){
+    window.fjordOutput?.status(on);
     base=position();stamp=clock();playing=on;last=null;
     if(!on)taps=[];
   }
@@ -84,6 +85,8 @@ window.rhythm=(()=>{
   };
   function sample(){
     const now=clock();
+    const output=window.fjordOutput?.sample();
+    if(output)return output;
     if(!playing||now-stamp>1500)return {pulse:0,beat:false};
     if(!bpm)return {pulse:0,beat:false};
     const phase=(position()-offset)*bpm/60000;

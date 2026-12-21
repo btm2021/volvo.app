@@ -136,10 +136,10 @@ function startChillMode() {
 }
 function updateAudio(nowMs) {
     if (audioMode === 'cloud') {
-        const {pulse, beat} = window.rhythm.sample();
-        audio.bass = pulse;
-        audio.mid = pulse * .7;
-        audio.treble = pulse * pulse;
+        const {pulse, beat, bass, mid, high} = window.rhythm.sample();
+        audio.bass = bass ?? pulse;
+        audio.mid = mid ?? pulse * .7;
+        audio.treble = high ?? pulse * pulse;
         audio.beat = beat;
         if (beat) audio.lastBeat = nowMs;
         return;
