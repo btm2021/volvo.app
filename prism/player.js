@@ -89,7 +89,10 @@
      const w=widget=SC.Widget(frame), E=SC.Widget.Events;
      const guard=fn=>(...args)=>{if(token===serial)fn(...args)};
      function refresh(){
-       w.getCurrentSound(guard(display));
+       w.getCurrentSound(guard(sound=>{
+         display(sound);
+         w.getPosition(guard(ms=>{if(Number.isFinite(ms))progress(ms)}));
+       }));
        w.getCurrentSoundIndex(guard(k=>{const i=tracks.findIndex(t=>t.source===n&&t.slot===k);if(i>=0)index=i;draw()}));
      }
      w.bind(E.READY,guard(()=>{
