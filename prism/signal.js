@@ -3,68 +3,34 @@ window.rhythm=(()=>{
   const badge=document.createElement('button');
   badge.id='tempo';
   document.querySelector('#deck>.row').append(badge);
-  const dialog=document.createElement('dialog');
-  dialog.id='rhythmTools';
-  dialog.innerHTML=`<div class="row"><b>Tín hiệu nhạc</b><button aria-label="Đóng">×</button></div>
-    <p role="status"></p>
-    <button class="primary">Phân tích âm thanh tab</button>
-    <small>Chọn đúng thẻ Prism và bật chia sẻ âm thanh thẻ. Trình duyệt sẽ hỏi quyền chia sẻ hình và tiếng. Prism chỉ xử lý tiếng tại chỗ, không ghi hay gửi dữ liệu.</small>`;
-  document.body.append(dialog);
-  const action=dialog.querySelector('.primary'),info=dialog.querySelector('p');
-  dialog.querySelector('button').onclick=()=>dialog.close();
-  let stream,context,fft,bytes,token=0;
+  let context,fft,bytes,input,media;
   let current='',controller,wave,duration=0,playing=false,ms=0,stamp=0;
-  const supported=!!navigator.mediaDevices?.getDisplayMedia;
-  function label(error){
-    badge.textContent=fft?'Phổ âm':wave?'Dạng sóng':'Tín hiệu';
-    action.hidden=!supported;
-    action.textContent=fft?'Dừng chia sẻ':'Phân tích âm thanh tab';
-    info.textContent=error||(fft?'Đang phân tích âm trầm, trung và cao từ tab.':
-      (wave?'Đang theo biên độ bài hát từ SoundCloud. ':'Chưa có dạng sóng cho bài này. ')+
-      (supported?'Chọn âm thanh tab để xem phổ trực tiếp.':'Trình duyệt này không hỗ trợ lấy âm thanh tab.'));
+  function label(){
+    badge.textContent=fft?'Phổ âm':wave?'Dạng sóng':'Widget';
+    badge.title=fft?'Phân tích trực tiếp âm thanh bài hát':'SoundCloud Widget không cung cấp phổ âm';
   }
-  badge.onclick=()=>{label();dialog.showModal()};
-  function stop(){
-    token++;
-    const old=stream;
-    stream=fft=bytes=null;
-    old?.getTracks().forEach(t=>t.stop());
-    context?.close().catch(()=>{});
-    context=null;
+  badge.onclick=()=>alert(badge.title);
+  function unlock(){
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC)return;
+    context??=new AC();
+    if(context.state==='suspended')context.resume().catch(()=>{});
+  }
+  function connect(audio){
+    unlock();
+    media=audio;
+    input=context.createMediaElementSource(audio);
+    fft=context.createAnalyser();
+    fft.fftSize=2048;fft.smoothingTimeConstant=.55;
+    bytes=new Uint8Array(fft.frequencyBinCount);
+    input.connect(fft);fft.connect(context.destination);
     label();
   }
-  action.onclick=async()=>{
-    if(stream){stop();return}
-    const id=++token;
-    action.disabled=true;
-    try{
-      const AC=window.AudioContext||window.webkitAudioContext;
-      context=new AC();
-      const resumed=context.resume().catch(()=>false);
-      const capture=await navigator.mediaDevices.getDisplayMedia({
-        video:true,audio:{suppressLocalAudioPlayback:false},preferCurrentTab:true,
-        selfBrowserSurface:'include',systemAudio:'exclude',surfaceSwitching:'exclude'
-      });
-      if(id!==token){capture.getTracks().forEach(t=>t.stop());return}
-      stream=capture;
-      const video=capture.getVideoTracks()[0],audio=capture.getAudioTracks()[0];
-      if(!audio||video?.getSettings().displaySurface!=='browser')throw Error();
-      for(const track of [video,audio])track.onended=()=>{if(stream===capture)stop()};
-      video.enabled=false;
-      await resumed;
-      if(id!==token)return;
-      if(context.state!=='running')throw Error();
-      fft=context.createAnalyser();
-      fft.fftSize=2048;fft.smoothingTimeConstant=.55;
-      bytes=new Uint8Array(fft.frequencyBinCount);
-      context.createMediaStreamSource(capture).connect(fft);
-      label();dialog.close();
-    }catch{
-      if(id===token){stop();label('Không nhận được âm thanh. Hãy chọn thẻ Prism và bật chia sẻ âm thanh thẻ.')}
-    }finally{action.disabled=false}
-  };
-  window.addEventListener('pagehide',stop);
-
+  function disconnect(){
+    input?.disconnect();fft?.disconnect();
+    media=input=fft=bytes=null;
+    label();
+  }
   // Use only waveform metadata provided for this track. A waveform is not an FFT.
   async function track(sound){
     const key=sound&&(sound.id||sound.permalink_url||sound.waveform_url);
@@ -89,7 +55,7 @@ window.rhythm=(()=>{
       label();
     }catch{/* Widget waveform may be unavailable or disallow cross-origin reads. */}
   }
-  const position=()=>ms+(playing?Math.min(1500,performance.now()-stamp):0);
+  const position=()=>media?media.currentTime*1000:ms+(playing?Math.min(1500,performance.now()-stamp):0);
   function progress(value){if(Number.isFinite(value)){ms=value;stamp=performance.now()}}
   function status(on){progress(position());playing=on}
   function band(lo,hi){
@@ -114,5 +80,5 @@ window.rhythm=(()=>{
     return {...idle,level};
   }
   label();
-  return {track,status,progress,sample,position};
+  return {track,status,progress,sample,position,connect,disconnect,unlock};
 })();
