@@ -35,12 +35,13 @@ window.directPlayer=async function(source,slot,auto,callbacks){
   try{
     await window.prismHlsReady;
     if(!valid())return;
-    const tracks=await api('/tracks');
+    const direct=window.prismAPI==='direct';
+    const tracks=direct?await scDirect.tracks(source,controller.signal):await api('/tracks');
     if(!valid())return;
     const item=tracks[slot];
     if(!item)throw Error();
     display(item);
-    const {hls:src}=await api('/play?urn='+encodeURIComponent(item.urn));
+    const src=direct?await scDirect.stream(item,controller.signal):(await api('/play?urn='+encodeURIComponent(item.urn))).hls;
     if(!valid())return;
     rhythm.connect(audio);
     audio.onplaying=()=>{if(valid())status(true)};

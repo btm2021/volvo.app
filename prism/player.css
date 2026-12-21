@@ -45,3 +45,6 @@ option{background:#111525}
 #connection>.row{justify-content:space-between}
 #connection>input,#connection>button,#connection>small{display:block;width:100%;margin:14px 0}
 #connection p{font-size:15px;color:#c8d4e4}
+#connection{max-height:90vh;overflow:auto}
+#connection input{width:100%;min-height:50px;padding:12px;margin:8px 0;background:#263345;border:1px solid #ffffff25;border-radius:13px}
+#connection summary{cursor:pointer;padding:10px 0}

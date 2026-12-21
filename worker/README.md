@@ -1,4 +1,6 @@
 # Prism · SoundCloud API
+> Worker tùy chọn. Prism hỗ trợ kết nối trực tiếp bằng nút Kết nối API. Nhập Client ID và Client Secret trên thiết bị hoặc nhập access token. Token chỉ tồn tại trong phiên WebView và cần kết nối lại khi hết hạn. Không đưa khóa vào endpoint playlist hoặc repo.
+
 
 Prism giữ Widget khi thiết bị chưa kết nối. Sau khi kết nối, mọi bài đều đi qua API. Bài bị chặn sẽ báo lỗi, không tự đổi sang iframe. Symphony giữ nguyên.
 
