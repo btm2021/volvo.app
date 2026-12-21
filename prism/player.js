@@ -1,6 +1,7 @@
 (()=>{
  const $=id=>document.getElementById(id), sheet=$('sheet'), panel=document.querySelector('aside');
  const endpoint='https://textdb.dev/api/data/bfde3773-8758-4d66-9d37-a4a655a20711';
+ const game=!!$('startChill');
  const cache='prism.sources.v1';
  let sources=[], tracks=[], widget, current=0, index=0, duration=0, playing=false, ready=false, serial=0, request=0, timer;
  const time=ms=>Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0');
@@ -11,19 +12,37 @@
  function draw(){
    const q=$('filter').value.toLowerCase().trim();
    $('list').replaceChildren();
+   const visible=$('visibleList');
+   visible.replaceChildren();
+   $('total').textContent=tracks.length+' bài';
    tracks.forEach((track,i)=>{
-     if(!(track.name+' '+track.by).toLowerCase().includes(q))return;
+
      const b=document.createElement('button'), sub=document.createElement('small');
      b.textContent=(i+1)+'   '+track.name; sub.textContent=track.by;b.append(sub);
      if(i===index)b.className='current';
-     b.onclick=()=>{sheet.close();select(i)};$('list').append(b);
+     b.onclick=()=>{sheet.close();select(i)};
+     if(!game){
+       const item=b.cloneNode(true);
+       item.onclick=()=>select(i);
+       visible.append(item)
+     }
+     if((track.name+' '+track.by).toLowerCase().includes(q))$('list').append(b);
    });
+   const active=visible.children[index];
+   if(active){
+     const top=active.offsetTop-visible.offsetTop;
+     if(top<visible.scrollTop || top+active.offsetHeight>visible.scrollTop+visible.clientHeight)visible.scrollTop=top;
+   }
+   if(!tracks.length)visible.textContent='Dán link SoundCloud bằng nút ☷';
    if(!$('list').childElementCount)$('list').textContent=q?'Không tìm thấy bài':'Dán link bài hát hoặc playlist để nghe.';
  }
  function showQueue(){$('filter').value='';draw();sheet.showModal()}
  function status(on){
    playing=on;$('play').textContent=on?'Ⅱ':'▶';$('play').ariaLabel=on?'Tạm dừng':'Phát';
-   if(on){clearTimeout(timer);panel.hidden=true}
+   if(on){
+     clearTimeout(timer);panel.hidden=true;
+     if(sources.length>1)try{localStorage.setItem('fjord.lastSource',sources[current])}catch{}
+   }
  }
  function progress(ms){
    $('pos').textContent=time(ms);$('end').textContent=time(duration);
@@ -40,8 +59,12 @@
    if(!tracks.length)return showQueue();
    index=(i+tracks.length)%tracks.length;
    const target=tracks[index];
+   draw();
    if(current!==target.source||!ready)return mount(target.source,true,target.slot);
    if(target.slot==null)return mount(current,true);
+   if(tracks.filter(t=>t.source===current).length===1){
+     widget.seekTo(0);widget.play();return
+   }
    if(playing)widget.pause();
    widget.skip(target.slot);widget.play();draw();
  }
@@ -75,14 +98,17 @@
          tracks.splice(offset,tracks.filter(t=>t.source===n).length,...sounds.map((s,k)=>({source:n,slot:k,name:s?.title||'SoundCloud',by:s?.user?.username||''})));
          index=offset+(slot||0);draw();if(slot)w.skip(slot);refresh();
        }));
-       if(auto)w.play();
+       if(auto){
+         w.play();
+         timer=setTimeout(fallback,4500)
+       }
      }));
-     w.bind(E.PLAY,guard(()=>{status(true);refresh()}));
+     w.bind(E.PLAY,guard(()=>{if(game&&document.hidden){w.pause();return}status(true);refresh()}));
      w.bind(E.PAUSE,guard(()=>status(false)));
      w.bind(E.PLAY_PROGRESS,guard(e=>progress(e.currentPosition)));
      w.bind(E.FINISH,guard(()=>{
        status(false);
-       if(sources.length>1&&tracks[index+1]?.source!==current)select(index+1);
+       if(tracks[index+1]?.source!==current)select(index+1);
      }));
      w.bind(E.ERROR,guard(fallback));
    }
@@ -93,20 +119,23 @@
  function load(urls,auto){
    sources=urls;index=0;
    tracks=urls.map((s,i)=>({name:s.split('?')[0].split('/').filter(Boolean).pop().replaceAll('-',' '),by:'SoundCloud',source:i,slot:null}));
-   mount(0,auto);draw()
+   if(urls.length>1){
+     try{index=Math.max(0,urls.indexOf(localStorage.getItem('fjord.lastSource')))}catch{}
+   }
+   mount(index,auto);draw()
  }
- async function sync(){
+ async function sync(auto=false){
    const id=++request, controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),8000);
    try{
      const r=await fetch(endpoint,{cache:'no-store',signal:controller.signal});
      const urls=r.ok?parse(await r.text()):[];if(!urls.length)throw Error();
      if(id!==request)return;
      try{localStorage.setItem(cache,urls.join('\n'))}catch{}
-     load(urls,false)
+     load(urls,auto)
    }catch{
      if(id!==request)return;
      let urls=[];try{urls=parse(localStorage.getItem(cache)||'')}catch{}
-     if(urls.length)load(urls,false);
+     if(urls.length)load(urls,auto);
      else if(!sources.length){$('title').textContent='Mở nhạc SoundCloud';$('artist').textContent='Chạm ▶ để thêm đường dẫn'}
    }finally{clearTimeout(timeout)}
  }
@@ -127,5 +156,13 @@
  };
  $('next').onclick=()=>select(index+1);$('prev').onclick=()=>select(index-1);
  $('seek').onchange=()=>{if(ready&&duration)widget.seekTo(Math.round(duration*$('seek').value/1000))};
- sync();
+ if(game){
+   $('startChill').onclick=()=>{
+     startChillMode();
+     sync(true);
+   };
+   document.addEventListener('visibilitychange',()=>{
+     if(document.hidden&&ready)widget.pause()
+   });
+ }else sync();
 })();

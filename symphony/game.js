@@ -126,7 +126,25 @@ function startSynth() {
 }
 function stopSynth() { if (synthTimer) { clearInterval(synthTimer); synthTimer = null; } }
 
+function startChillMode() {
+    audioMode = 'cloud';
+    autoPilot = true;
+    document.body.classList.add('chill');
+    $('deck').hidden = false;
+    hideWelcome();
+    showBanner();
+}
 function updateAudio(nowMs) {
+    // SoundCloud's cross-origin player does not expose PCM. Animate independently.
+    if (audioMode === 'cloud') {
+        const phase = nowMs / 620;
+        audio.bass = 0.14 + 0.48 * Math.exp(-5 * (phase % 1));
+        audio.mid = 0.33 + 0.17 * Math.sin(phase);
+        audio.treble = 0.25 + 0.14 * Math.sin(phase * 2.8);
+        audio.beat = nowMs - audio.lastBeat >= 620;
+        if (audio.beat) audio.lastBeat = nowMs;
+        return;
+    }
     if (!analyser || !freqData || !isPlaying) {
         audio.bass *= 0.9; audio.mid *= 0.9; audio.treble *= 0.9; audio.beat = false; return;
     }
@@ -168,6 +186,7 @@ function playBuiltIn() {
     showBanner();
 }
 function loadFile(file) {
+    if (audioMode === 'cloud') return;
     if (!file) return;
     initAudio(); stopSynth();
     if (ui.audioEl.src) URL.revokeObjectURL(ui.audioEl.src);
@@ -180,6 +199,7 @@ function loadFile(file) {
     ui.audioEl.play().then(() => { setPlayUI(); showToast(`Playing: ${name}`); showBanner(); }).catch(() => {playBuiltIn();showToast('Không đọc được tệp, đang dùng nhạc nền')});
 }
 function togglePlay() {
+    if (audioMode === 'cloud') { $('play').click(); return; }
     if (!audioCtx) { playBuiltIn(); return; }
     if (audioCtx.state === 'suspended') audioCtx.resume();
     isPlaying = !isPlaying;
@@ -192,6 +212,9 @@ ui.startSynthBtn.onclick = playBuiltIn;
 ui.startUploadBtn.onclick = () => ui.audioFileInput.click();
 ui.playPauseBtn.onclick = togglePlay;
 document.addEventListener('visibilitychange',()=>{if(document.hidden && isPlaying)togglePlay()});
+canvas.addEventListener('click',()=>{
+    if(audioMode==='cloud')document.body.classList.toggle('cinema');
+});
 canvas.addEventListener('pointerdown',e=>{mx=e.clientX;my=e.clientY;ptrActive=true});
 ui.intensitySelect.onchange = () => { if (audioMode === 'synth' && isPlaying) startSynth(); };
 ui.audioFileInput.onchange = (e) => e.target.files?.[0] && loadFile(e.target.files[0]);
@@ -378,7 +401,12 @@ function buildUpgrades() {
 function triggerLevelUp() {
     ship.level++; ship.xp -= ship.xpNext; ship.xpNext = Math.floor(ship.xpNext * 1.35 + 25);
     addWave(ship.x, ship.y, 210, 210, 2.5);
-    upgradeChoices = buildUpgrades(); upgradeTimer = 5; gameState = 'upgrading';
+    upgradeChoices = buildUpgrades();
+    if (audioMode === 'cloud') {
+        upgradeChoices[0]?.apply();
+        return;
+    }
+    upgradeTimer = 5; gameState = 'upgrading';
     ui.upgradeCountdown.textContent = '5'; ui.upgradeTimerBar.style.width = '100%';
     ui.upgradeCards.innerHTML = upgradeChoices.map((u, i) => `
         <button data-i="${i}" class="upgrade-card glass rounded-2xl p-4 text-left border border-white/15">
@@ -445,6 +473,11 @@ function dropLoot(x, y, isBoss = false) {
    ===================================================================== */
 const keys = {}; let mx = width / 2, my = height * 0.74, ptrActive = false;
 window.addEventListener('keydown', (e) => {
+    if ($('sheet').open || e.target.matches('input,select')) return;
+    if (audioMode === 'cloud') {
+        if (e.code === 'Space' && e.target === document.body) { e.preventDefault(); togglePlay(); }
+        return;
+    }
     keys[e.code] = true;
     if (e.code === 'KeyH') toggleHud();
     if (e.code === 'Space' && e.target === document.body) { e.preventDefault(); togglePlay(); }
@@ -528,6 +561,7 @@ function triggerFail() {
     ui.failWave.textContent = `${Math.ceil(wave / 2)}-${wave}`;
     ui.failScore.textContent = score.toLocaleString();
     ui.failScrapEarned.textContent = `+${bonus}`;
+    if (audioMode === 'cloud') { respawnTimer = 1.6; return; }
     ui.failOverlay.classList.remove('opacity-0', 'pointer-events-none');
 }
 
@@ -610,7 +644,7 @@ function update(rawDt, nowMs) {
 
         ship.fireCd -= dt;
         const rate = Math.max(0.06, (ship.ovrTimer > 0 ? 0.08 : 0.185) - audio.bass * 0.05 - ship.mods.overclock * 0.015);
-        if (ship.fireCd <= 0 && (isPlaying || enemies.length > 0 || activeBoss)) { fireWeapons(); ship.fireCd = rate; }
+        if (ship.fireCd <= 0 && (isPlaying || audioMode === 'cloud' || enemies.length > 0 || activeBoss)) { fireWeapons(); ship.fireCd = rate; }
 
         if (ship.drones > 0) {
             ship.droneCd -= dt;
@@ -1030,7 +1064,7 @@ function render(nowMs) {
 
 function loop(nowMs) {
     const dt = Math.min(0.05, (nowMs - lastTime) / 1000); lastTime = nowMs;
-    if (isPlaying && !document.hidden && ui.hangarOverlay.classList.contains('opacity-0')) {
+    if ((isPlaying || audioMode === 'cloud') && !document.hidden && ui.hangarOverlay.classList.contains('opacity-0')) {
         update(dt, nowMs); render(nowMs);
     }
     requestAnimationFrame(loop);

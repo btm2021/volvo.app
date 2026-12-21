@@ -1,0 +1,31 @@
+#deck{width:min(90vw,560px);padding:4px 0}
+#art{width:clamp(62px,10vh,94px);aspect-ratio:1;object-fit:cover;border-radius:14px}
+.info{min-width:0;flex:1}.info>*{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#source{padding:0;background:none;min-height:28px;font-size:14px;color:#ffac73}
+#title{font-weight:700;font-size:clamp(19px,4vw,26px);letter-spacing:-.035em}
+.time{font:14px monospace;color:#bcd2db;margin:4px 0}.time input{flex:1;min-width:0;height:37px}
+.transport{justify-content:center;gap:clamp(3px,4vw,34px)}.transport button{background:transparent;font-size:23px}.transport #play{background:var(--accent);border-radius:50%;width:62px;height:62px}
+dialog,aside{width:min(96vw,560px);border:0;border-radius:24px;background:#101f2b;padding:18px;color:white}
+dialog::backdrop{background:#030810ce}dialog .row,aside .row{justify-content:space-between;margin-bottom:12px}
+dialog input{width:100%;min-width:0}.tracks{margin:16px 0}.tracks button{display:block;width:100%;text-align:left;margin:5px 0;background:transparent;overflow-wrap:anywhere}.tracks .current{color:var(--accent);background:#1a3945}.tracks small{display:block}
+aside{position:fixed;bottom:8px;left:50%;transform:translateX(-50%);z-index:6}iframe{display:block;width:100%;height:166px;border:0}
+
+#deck{width:min(92vw,660px);padding-bottom:max(8px,env(safe-area-inset-bottom))}
+#deck button{touch-action:manipulation}
+.transport button{padding:8px}
+#queue,#expand{color:#bbcad6}
+#deck #seek{width:100%;max-width:none;margin:0}
+#sheet{max-height:88dvh;margin:auto auto 0;border-radius:24px 24px 0 0;overscroll-behavior:contain}
+#sheet input{cursor:text}
+#source{min-height:32px}
+#visibleList{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;touch-action:pan-y}
+#visibleList button{padding:11px 12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin:0;touch-action:pan-y;font-size:16px}
+#visibleList small{display:none}
+#lineup>.row{justify-content:space-between;margin:10px 0 5px;border-top:1px solid #ffffff21;padding-top:10px}
+#deck .transport{justify-content:space-evenly;gap:0}
+aside{z-index:10}
+@media(max-height:720px){
+ #art{width:56px}#title{font-size:18px}#source{min-height:24px}
+ .time{margin:0}.time input{height:32px}.transport #play{width:50px;height:50px}
+ #lineup>.row{margin:5px 0;padding-top:5px}
+}
