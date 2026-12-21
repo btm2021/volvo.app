@@ -38,18 +38,20 @@
  }
  function showQueue(){$('filter').value='';draw();sheet.showModal()}
  function status(on){
-   playing=on;$('play').textContent=on?'Ⅱ':'▶';$('play').ariaLabel=on?'Tạm dừng':'Phát';
+   rhythm.status(on);playing=on;if(window.prismPlayIcon)window.prismPlayIcon(on);else $('play').textContent=on?'Ⅱ':'▶';$('play').ariaLabel=on?'Tạm dừng':'Phát';
    if(on){
      clearTimeout(timer);panel.hidden=true;
      if(sources.length>1)try{localStorage.setItem('fjord.lastSource',sources[current])}catch{}
    }
  }
  function progress(ms){
+   rhythm.progress(ms);
    $('pos').textContent=time(ms);$('end').textContent=time(duration);
    if(document.activeElement!==$('seek')||!$('seek').matches(':active'))$('seek').value=duration?1000*ms/duration:0;
  }
  function display(sound){
    if(!sound)return;
+   rhythm.track(sound);
    $('title').textContent=sound.title||'SoundCloud';$('artist').textContent=sound.user?.username||'SoundCloud';
    $('art').src=(sound.artwork_url||sound.user?.avatar_url||'../art/sea.webp').replace('-large.','-t300x300.');
    duration=sound.duration||0;$('end').textContent=time(duration);
@@ -70,7 +72,7 @@
  }
  function mount(n,auto=false,slot=0){
    const token=++serial, url=sources[n]; current=n;ready=false;status(false);clearTimeout(timer);
-   duration=0;progress(0);$('external').href=url;$('art').src='../art/sea.webp';
+   rhythm.track(null);duration=0;progress(0);$('external').href=url;$('art').src='../art/sea.webp';
    $('title').textContent=tracks.find(t=>t.source===n)?.name||'SoundCloud';
    $('artist').textContent='Đang kết nối…';
    const frame=document.createElement('iframe');
@@ -105,6 +107,7 @@
      }));
      w.bind(E.PLAY,guard(()=>{if(game&&document.hidden){w.pause();return}status(true);refresh()}));
      w.bind(E.PAUSE,guard(()=>status(false)));
+     w.bind(E.SEEK,guard(e=>progress(e.currentPosition)));
      w.bind(E.PLAY_PROGRESS,guard(e=>progress(e.currentPosition)));
      w.bind(E.FINISH,guard(()=>{
        status(false);
@@ -155,7 +158,7 @@
    if(playing)widget.pause();else{widget.play();clearTimeout(timer);timer=setTimeout(()=>{if(!playing)panel.hidden=false},3000)}
  };
  $('next').onclick=()=>select(index+1);$('prev').onclick=()=>select(index-1);
- $('seek').onchange=()=>{if(ready&&duration)widget.seekTo(Math.round(duration*$('seek').value/1000))};
+ $('seek').onchange=()=>{if(ready&&duration){const ms=Math.round(duration*$('seek').value/1000);progress(ms);widget.seekTo(ms)}};
  if(game){
    $('startChill').onclick=()=>{
      startChillMode();

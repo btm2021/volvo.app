@@ -135,14 +135,13 @@ function startChillMode() {
     showBanner();
 }
 function updateAudio(nowMs) {
-    // SoundCloud's cross-origin player does not expose PCM. Animate independently.
     if (audioMode === 'cloud') {
-        const phase = nowMs / 620;
-        audio.bass = 0.14 + 0.48 * Math.exp(-5 * (phase % 1));
-        audio.mid = 0.33 + 0.17 * Math.sin(phase);
-        audio.treble = 0.25 + 0.14 * Math.sin(phase * 2.8);
-        audio.beat = nowMs - audio.lastBeat >= 620;
-        if (audio.beat) audio.lastBeat = nowMs;
+        const {pulse, beat} = window.rhythm.sample();
+        audio.bass = pulse;
+        audio.mid = pulse * .7;
+        audio.treble = pulse * pulse;
+        audio.beat = beat;
+        if (beat) audio.lastBeat = nowMs;
         return;
     }
     if (!analyser || !freqData || !isPlaying) {
