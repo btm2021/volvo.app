@@ -2,7 +2,7 @@
  const $=id=>document.getElementById(id), sheet=$('sheet'), panel=document.querySelector('aside');
  const endpoint='https://textdb.dev/api/data/bfde3773-8758-4d66-9d37-a4a655a20711';
  const game=!!$('startChill');
- let releaseDirect=null;
+ let releaseDirect=null,directError=false,playRequested=false;
  const cache='prism.sources.v1';
  let sources=[], tracks=[], widget, current=0, index=0, duration=0, playing=false, ready=false, serial=0, request=0, timer;
  const time=ms=>Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0');
@@ -72,13 +72,13 @@
    if(playing)widget.pause();
    widget.skip(target.slot);widget.play();draw();
  }
- function mount(n,auto=false,slot=0,widgetOnly=false){
-   releaseDirect?.();releaseDirect=null;
+ function mount(n,auto=false,slot=0){
+   releaseDirect?.();releaseDirect=null;directError=false;playRequested=false;
    const token=++serial, url=sources[n]; current=n;ready=false;status(false);clearTimeout(timer);
    rhythm.track(null);duration=0;progress(0);$('external').href=url;$('art').src='../art/sea.webp';
    $('title').textContent=tracks.find(t=>t.source===n)?.name||'SoundCloud';
    $('artist').textContent='Đang kết nối…';
-   if(!game&&window.prismAPI&&!widgetOnly){
+   if(!game&&window.prismAPI){
      $('host').replaceChildren();
      panel.hidden=true;
      window.directPlayer(url,slot,auto,{
@@ -96,9 +96,14 @@
            source:n,slot:k,name:s.title||'SoundCloud',by:s.user?.username||''
          })));
          index=offset+slot;draw();
+         if(playRequested&&!auto)controls.play();
        },
        finished:()=>select(index+1),
-       failed:()=>{releaseDirect=null;mount(n,auto,slot,true)}
+       failed:reason=>{
+         releaseDirect=null;directError=true;ready=false;status(false);
+         $('artist').textContent=reason+' · ▶ thử lại';
+         $('artist').title=reason;
+       }
      });
      return;
    }
@@ -184,6 +189,8 @@
  $('dismiss').onclick=()=>panel.hidden=true;
  $('external').onclick=e=>{if(window.VolvoCockpit?.openUrl){e.preventDefault();VolvoCockpit.openUrl($('external').href,true)}};
  $('play').onclick=()=>{
+   if(directError)return mount(current,true,tracks[index]?.slot||0);
+   if(releaseDirect&&!ready){playRequested=true;return}
    if(releaseDirect){if(ready){if(playing)widget.pause();else widget.play()}return}
    if(!sources.length)return showQueue();if(!ready){panel.hidden=false;return}
    if(playing)widget.pause();else{widget.play();clearTimeout(timer);timer=setTimeout(()=>{if(!playing)panel.hidden=false},3000)}

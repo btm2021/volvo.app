@@ -1,13 +1,13 @@
-// Set to the deployed Worker origin. Keep secrets out of this public file.
-window.prismAPI='';
 window.directPlayer=async function(source,slot,auto,callbacks){
   const {active,display,progress,status,ready,failed,finished}=callbacks;
   const audio=new Audio();
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>fail('Quá thời gian kết nối'),25000);
   audio.crossOrigin='anonymous';
   let hls,dead=false,started=false;
   const valid=()=>!dead&&active();
   function destroy(){
-    dead=true;
+    dead=true;clearTimeout(timeout);controller.abort();
     hls?.destroy();
     audio.pause();audio.removeAttribute('src');audio.load();
     rhythm.disconnect();
@@ -16,11 +16,11 @@ window.directPlayer=async function(source,slot,auto,callbacks){
   async function api(path){
     const url=new URL(path,window.prismAPI);
     url.searchParams.set('source',source);
-    const r=await fetch(url,{signal:AbortSignal.timeout?.(15000)});
-    if(!r.ok)throw Error();
+    const r=await fetch(url,{signal:controller.signal,redirect:'error'});
+    if(!r.ok)throw Error(r.status===403?'Nguồn hoặc bài chưa được phép':r.status===404?'Bài thiếu luồng AAC':'Lỗi SoundCloud API');
     return r.json();
   }
-  function fail(){if(valid()){destroy();failed()}}
+  function fail(reason){if(valid()){destroy();failed(typeof reason==='string'?reason:'Không phát được HLS')}}
   function play(){
     if(!valid())return;
     rhythm.unlock();
@@ -34,6 +34,7 @@ window.directPlayer=async function(source,slot,auto,callbacks){
   }
   try{
     await window.prismHlsReady;
+    if(!valid())return;
     const tracks=await api('/tracks');
     if(!valid())return;
     const item=tracks[slot];
@@ -49,7 +50,7 @@ window.directPlayer=async function(source,slot,auto,callbacks){
     audio.onerror=fail;
     const start=()=>{
       if(!valid()||started)return;
-      started=true;
+      started=true;clearTimeout(timeout);
       ready(tracks,{play,pause:()=>audio.pause(),seekTo:ms=>{audio.currentTime=ms/1000}});
       if(auto)play();
     };
@@ -61,7 +62,7 @@ window.directPlayer=async function(source,slot,auto,callbacks){
     }else if(audio.canPlayType('application/vnd.apple.mpegurl')){
       audio.src=src;start();
     }else fail();
-  }catch{fail()}
+  }catch(e){fail(e.message)}
 };
 if(window.prismAPI){
   const script=document.createElement('script');

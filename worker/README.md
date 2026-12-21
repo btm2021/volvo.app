@@ -1,11 +1,27 @@
-# Prism trên Android WebView
+# Prism · SoundCloud API
 
-Worker này chỉ phục vụ các URL SoundCloud công khai được liệt kê. Chỉ dùng các bản nhạc có quyền phát và đồng bộ với hình ảnh. Không cần cấp quyền micro hoặc chia sẻ màn hình.
+Prism giữ Widget khi thiết bị chưa kết nối. Sau khi kết nối, mọi bài đều đi qua API. Bài bị chặn sẽ báo lỗi, không tự đổi sang iframe. Symphony giữ nguyên.
 
-1. Đăng ký ứng dụng SoundCloud và tạo Cloudflare Worker dạng ES module từ soundcloud.mjs.
-2. Trong Settings → Variables and Secrets của Worker, lưu SC_CLIENT_ID và SC_CLIENT_SECRET ở dạng Secret. Không đưa khóa vào JavaScript, Git hay tin nhắn.
-3. Đặt SC_SOURCES thành các link SoundCloud gốc trong danh sách của Prism, mỗi dòng một URL HTTPS chính xác. Dùng URL đầy đủ cho playlist. Đặt PRISM_ORIGIN nếu trang chạy ngoài https://btm2021.github.io. Origin không phải cơ chế xác thực. Cấu hình giới hạn tần suất và kiểm soát truy cập cho Worker riêng trước khi mở dịch vụ.
-4. Triển khai Worker. Đặt window.prismAPI ở đầu prism/direct.js thành origin HTTPS của Worker, không có đường dẫn. Xuất bản lại trang.
-5. Mở Prism trên WebView đã cập nhật, chạm Play. Phổ âm dùng AnalyserNode của thẻ audio. Dạng sóng và Widget là các chế độ dự phòng, không có FFT. Kiểm tra tua, tạm dừng, chuyển bài, đoạn im lặng và lỗi mạng trên xe thật.
+## Triển khai một lần
 
-HLS AAC cần Media Source Extensions với hls.js hoặc trình phát HLS gốc và CDN cho phép CORS. Không chuyển tiếp dữ liệu nhạc qua Worker. Khi chưa cấu hình, URL chưa được cho phép, API lỗi hoặc luồng không phát được, Prism dùng lại Widget. Chỉ dùng các bài mà API trả về cho playlist, không hỗ trợ nội dung riêng tư. Worker giữ token trong bộ nhớ từng instance, cần theo dõi hạn mức token nếu mở rộng.
+Đăng ký ứng dụng tại https://soundcloud.com/you/apps. Chỉ dùng nhạc có quyền phát và đồng bộ hình ảnh. Từ thư mục worker, dùng Wrangler với tài khoản Cloudflare của bạn.
+
+```sh
+npx wrangler login
+npx wrangler deploy
+npx wrangler secret put SC_CLIENT_ID
+npx wrangler secret put SC_CLIENT_SECRET
+npx wrangler secret put SC_SOURCES
+```
+
+Nhập khóa vào lời nhắc riêng của Wrangler. SC_SOURCES là các URL SoundCloud công khai cách nhau bằng dấu cách, trùng với link gốc trong danh sách của Prism. Với playlist chỉ cần URL playlist. Không đưa khóa vào repo, chat hoặc WebView. PRISM_ORIGIN trong wrangler.toml phải khớp origin trang web. Giới hạn tần suất truy cập Worker trên Cloudflare vì kiểm tra Origin không thay thế xác thực.
+
+## Kết nối trên xe
+
+1. Mở https://btm2021.github.io/volvo.app/prism/ và chạm **Kết nối API** cạnh tên bài.
+2. Nhập URL HTTPS của Worker, chọn **Kiểm tra và kết nối**. Worker kiểm tra OAuth và sự hiện diện của danh sách nguồn. Địa chỉ được lưu trong localStorage của WebView.
+3. Phát bài. Nhãn **Phổ âm** cho biết Prism đã gắn bộ phân tích vào thẻ audio. Thử tua, dừng và chuyển bài. Chạm nhãn để đổi địa chỉ hoặc ngắt kết nối.
+
+Cần bật JavaScript, DOM storage và mạng HTTPS trong WebView. Không cần micro hay chia sẻ tab. Thiết bị cần phát được AAC HLS qua hls.js hoặc HLS gốc và CDN phải cho phép CORS. Một số bài không cho phép phát qua API. Worker chuyển URL tạm thời, không lưu tệp âm thanh. Khi gặp lỗi hãy kiểm tra URL nguồn, quyền bài và hạn mức SoundCloud.
+
+Chạy kiểm thử mô phỏng bằng Node.js 22 trở lên với lệnh `node test.mjs`.

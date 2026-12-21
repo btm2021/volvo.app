@@ -6,10 +6,10 @@ window.rhythm=(()=>{
   let context,fft,bytes,input,media;
   let current='',controller,wave,duration=0,playing=false,ms=0,stamp=0;
   function label(){
-    badge.textContent=fft?'Phổ âm':wave?'Dạng sóng':'Widget';
+    badge.textContent=fft?'Phổ âm':window.prismAPI?'API':'Kết nối API';
     badge.title=fft?'Phân tích trực tiếp âm thanh bài hát':'SoundCloud Widget không cung cấp phổ âm';
   }
-  badge.onclick=()=>alert(badge.title);
+  badge.onclick=()=>window.openPrismAPI();
   function unlock(){
     const AC=window.AudioContext||window.webkitAudioContext;
     if(!AC)return;

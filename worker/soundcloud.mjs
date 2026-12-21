@@ -33,6 +33,13 @@ export default {
   if(req.method!=='GET'||req.headers.get('Origin')!==origin)return respond({},403);
   const url=new URL(req.url);
   const allowed=(env.SC_SOURCES||'').split(/\s+/).filter(Boolean);
+  if(url.pathname==='/health'){
+    if(!env.SC_CLIENT_ID||!env.SC_CLIENT_SECRET||!allowed.length)return respond({ready:false},503);
+    try{
+      await token(env);
+      return respond({service:'prism-sc',ready:true});
+    }catch{return respond({ready:false},502)}
+  }
   const source=url.searchParams.get('source');
   if(!allowed.includes(source)||!/^https:\/\/(?:www\.|m\.|on\.)?soundcloud\.com\//i.test(source))return respond({},403);
   try{

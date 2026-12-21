@@ -1,0 +1,7 @@
+name = "prism-sc"
+main = "soundcloud.mjs"
+compatibility_date = "2025-10-01"
+workers_dev = true
+
+[vars]
+PRISM_ORIGIN = "https://btm2021.github.io"
