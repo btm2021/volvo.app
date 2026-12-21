@@ -1,0 +1,25 @@
+:root{--accent:#ff9866}body{overflow:hidden}canvas,#welcomeOverlay,.modal{position:fixed;inset:0;width:100%;height:100%}canvas{touch-action:none}
+header{background:linear-gradient(#020711ad,transparent);pointer-events:none;z-index:6}header>*{pointer-events:auto}
+#welcomeOverlay{background:linear-gradient(transparent 20%,#070d19a6 50%,#070d19 78%),url(../art/launch.webp) center top/100% auto no-repeat #070d19;z-index:4;overflow:auto;display:flex;transition:opacity .35s}
+.hero{margin:auto auto 0;width:min(100%,580px);padding:78px 6% 3vh}
+h1{font-size:clamp(44px,11vw,78px);letter-spacing:-.065em;line-height:1.08;margin:8px 0}
+h1 span{display:block;text-transform:uppercase;font-size:.36em;letter-spacing:.31em;color:#ffccaa}
+.hero p{color:#dae4f1;margin:16px 0}.hero .row{margin:12px 0}.hero button{flex:1;min-height:56px;padding:8px}.hero small{display:block;text-align:center}
+select{max-width:74%;padding:8px}input{width:25%;min-width:0}.hero select{flex:1}
+#topLeftHud,#topRightHud,#bottomHud,#restoreHudBtn,#waveBanner,#bossHud,#toast{position:fixed;font-size:14px;font-variant-numeric:tabular-nums}
+#topLeftHud,#topRightHud,#bossHud,#waveBanner,#toast{pointer-events:none;text-shadow:0 2px 4px #000;top:66px}
+#topLeftHud{left:4vw}#topRightHud{right:4vw;width:min(39vw,190px);text-align:right}
+#scoreText{font-size:22px;color:var(--accent)}.meter{margin:2px 0;background:#26364c;height:4px}
+i{display:block;height:100%;background:#76eccd}#shieldFill{background:#60bdff}#xpFill,#progressFill{background:var(--accent)}#bossHpFill{background:#ff4667}
+#bottomHud{bottom:0;left:50%;transform:translateX(-50%);background:linear-gradient(transparent,#050c16e0 20%);width:min(100%,580px);padding:12px}
+.row{justify-content:space-between}.song{font-size:13px}#trackTitle{flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.eq{height:16px;display:flex;align-items:end;gap:3px}.eq i{width:3px}#progressBar{padding:9px 0;cursor:pointer}#progressFill{height:2px}
+#restoreHudBtn{bottom:10px;right:10px}#waveBanner,#bossHud,#toast{top:34%;left:50%;transform:translateX(-50%);text-align:center;font-size:22px;font-weight:700}
+#bossHud{top:155px;width:50%;font-size:14px}#toast{top:60%;z-index:7;font-size:17px}
+.modal{display:flex;overflow:auto;background:#030813df;z-index:5;padding:72px 14px 18px}.modal>div{margin:auto;width:min(100%,560px)}
+#hangarList>div,.upgrade-card{background:#152536;border-radius:18px;margin:10px 0;padding:14px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+#hangarList>div>div>div+div,.upgrade-card div:last-child{color:#bdd0e3;font-size:14px}
+#hangarList button{flex:none}.upgrade-card{display:block;width:100%;text-align:left}.upgrade-card>div:first-child{float:right}.upgrade-card>div:nth-child(2){color:var(--accent);font-size:13px}
+#failHangarQuick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}#failHangarQuick button{display:block;font-size:14px}.text-slate-500{opacity:.6}
+@media(orientation:landscape){#welcomeOverlay{background:linear-gradient(90deg,#070d19 28%,transparent 90%),url(../art/launch.webp) right center/70% auto no-repeat #070d19}.hero{margin:auto 0;padding:65px 4vw 8px;width:min(64vw,540px)}h1{font-size:9vh}.hero p{font-size:15px;margin:5px 0}.hero .row{margin:6px 0}.hero button{min-height:46px}}
+@media(max-height:480px){header{padding-block:3px}#topLeftHud,#topRightHud{top:52px;font-size:12px}.song,#progressBar,.hero .eyebrow{display:none}#bossHud{top:55px;width:30%}.hero{padding-top:50px}}

@@ -1,0 +1,18 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Prism · Fjord</title><link rel="icon" href="../art/prism.webp"><link rel="stylesheet" href="../deck.css"><link rel="stylesheet" href="player.css">
+<body>
+<header><a href="../" aria-label="Kho ứng dụng">‹</a><strong>Prism</strong><button id="queue" aria-label="Danh sách nhạc">☷</button><button id="expand" aria-label="Toàn màn hình">⛶</button></header>
+<main>
+<section id="stage" aria-label="Chạm để ẩn hoặc hiện điều khiển, vuốt để đổi cảnh">
+<canvas id="mesh"></canvas><canvas hidden id="tunnel"></canvas></section>
+<div id="sceneBar" class="row"><button id="left" aria-label="Cảnh trước">‹</button><select id="scene" aria-label="Hiệu ứng"></select><button id="right" aria-label="Cảnh sau">›</button></div>
+<section id="deck">
+<div class="row"><img id="art" alt="" src="../art/sea.webp"><div class="info"><button id="source">SoundCloud ↗</button><h1 id="title">Đang mở danh sách…</h1><small id="artist">Prism</small></div></div>
+<div class="row time"><span id="pos">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Vị trí phát"><span id="end">0:00</span></div>
+<div class="row transport"><button id="prev" aria-label="Bài trước">❮</button><button id="play" class="primary" aria-label="Phát">▶</button><button id="next" aria-label="Bài sau">❯</button></div>
+</section></main>
+<dialog id="sheet"><div class="row"><h2>Danh sách</h2><button id="close" aria-label="Đóng">×</button></div>
+<form class="row"><input type="url" required id="url" aria-label="Link SoundCloud" placeholder="Dán link SoundCloud"><button class="primary">Mở</button></form>
+<input type="search" id="filter" placeholder="Tìm bài hoặc nghệ sĩ" aria-label="Tìm bài"><div id="list"></div><button id="reload">Tải lại danh sách gốc</button></dialog>
+<aside hidden><div class="row"><a id="external" rel="noopener noreferrer" target="_blank">Mở SoundCloud ↗</a><button id="dismiss" aria-label="Thu gọn">×</button></div><div id="host"></div></aside>
+<script src="../deck.js"></script><script src="visual.js"></script><script src="player.js"></script></body></html>

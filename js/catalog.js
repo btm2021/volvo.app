@@ -1,6 +1,6 @@
 // External destinations are data only. Local tools register a mount function by ID.
 const groups = {
-  games:['Trò chơi','✥',['pairs','xo','lights','order','react','math','dice','sequence','merge']],
+  games:['Trò chơi','✥',['symphony','pairs','xo','lights','order','react','math','dice','sequence','merge']],
   movies:['Xem phim','▶',{'FPT Play':'fptplay.vn','VieON':'vieon.vn','Galaxy Play':'galaxyplay.vn','Netflix':'www.netflix.com','Prime Video':'www.primevideo.com','YouTube':'www.youtube.com','VTVgo':'vtvgo.vn','TV360':'tv360.vn'}],
   news:['Đọc báo','▤',{'VnExpress':'vnexpress.net','Tuổi Trẻ':'tuoitre.vn','Dân trí':'dantri.com.vn','Thanh Niên':'thanhnien.vn','VietNamNet':'vietnamnet.vn','VTV':'vtv.vn','Tinh tế':'tinhte.vn','AutoPro':'autopro.com.vn','Báo Mới':'baomoi.com','Thể thao 247':'thethao247.vn'}],
   audio:['Âm nhạc','♫',{'SoundCloud':'soundcloud.com','Spotify':'open.spotify.com','Zing MP3':'zingmp3.vn','YouTube Music':'music.youtube.com','NhacCuaTui':'www.nhaccuatui.com','Mixcloud':'www.mixcloud.com'}],
@@ -10,6 +10,7 @@ const groups = {
   clocks:['Thời gian','◷',['timer','watch','focus','world']]
 };
 const labels={
+  prism:['Prism','♫'],symphony:['Symphony','✦'],
   pairs:['Tìm cặp','◆'],xo:['Cờ X/O','×○'],lights:['Tắt đèn','☀'],order:['Nhanh tay','12'],
   react:['Phản xạ','ϟ'],math:['Tính nhanh','±'],dice:['Xúc xắc','⚄'],sequence:['Nhớ màu','◈'],merge:['Ghép số','2ⁿ'],
   notes:['Ghi chú','✎'],tasks:['Việc cần làm','✓'],calc:['Máy tính','÷'],split:['Chia tiền','₫'],fuel:['Tiền xăng','L'],

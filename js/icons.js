@@ -30,6 +30,7 @@ const icons={
   world:['57cbfd','1652b9','M28 16a12 12 0 1 1-24 0 12 12 0 1 1 24 0M5 12h22M5 20h22M16 4q-10 12 0 24 10-12 0-24']
 };
 function appIcon(id){
+  if(id==='symphony'||id==='prism')return `<img class="glyph" style="border-radius:23%" src="art/${id}.webp" alt="">`;
   const [top,bottom,line,fill='']=icons[id];
   return `<svg class="glyph" aria-hidden="true" viewBox="0 0 100 100">
     <defs><linearGradient id="tone-${id}" x2="0" y2="1"><stop stop-color="#${top}"/><stop offset="1" stop-color="#${bottom}"/></linearGradient></defs>
