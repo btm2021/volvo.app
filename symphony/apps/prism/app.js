@@ -10,5 +10,5 @@ beatFeel.app({
 <section id="deck"></section>
 </main>
 `,
-  scripts:['../music/ui.js?v=4','apps/prism/api.js?v=7','apps/prism/signal.js?v=8','../music/android-output.js?v=4','../deck.js?v=2','apps/prism/visual.js?v=5','apps/prism/direct.js?v=7','../music/player.js?v=9']
+  scripts:['../music/ui.js?v=4','../music/rhythm.js?v=9','../music/android-output.js?v=5','../deck.js?v=2','apps/prism/visual.js?v=6','../music/player.js?v=11']
 });

@@ -19,7 +19,7 @@
   let lastPoll=0,frames=0,nonzero=0,readings=0,lastRead=-Infinity;
   const other=settings.querySelector('#otherAudio');
   const legacy=document.getElementById('tempo');
-  other.textContent=window.openPrismAPI?'Cài đặt SoundCloud API':'Cài đặt BPM';
+  other.textContent='Cài đặt BPM';
   other.onclick=()=>{settings.close();legacy.click()};
   settings.querySelector('button').onclick=()=>settings.close();
   const key='fjord.outputMix.v1';

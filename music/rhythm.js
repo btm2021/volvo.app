@@ -95,5 +95,5 @@ window.rhythm=(()=>{
     return {beat,pulse:Math.exp(-6*(phase-n))};
   }
   restore();
-  return {track,status,progress,sample};
+  return {track,status,progress,sample,position};
 })();

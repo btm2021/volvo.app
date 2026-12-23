@@ -263,7 +263,8 @@
    const el=useGL?canvas:mesh,ratio=Math.min(useGL?1:1.6,(useGL?760:1280)/Math.max(stage.clientWidth,stage.clientHeight));
    const w=Math.max(1,Math.round(stage.clientWidth*ratio)),h=Math.max(1,Math.round(stage.clientHeight*ratio));
    if(el.width!==w||el.height!==h){el.width=w;el.height=h}
-   const {bass,mid,high,level}=window.rhythm.sample();
+   // BPM fallback can drive brightness, but only FFT supplies the three bands.
+   const {bass=0,mid=0,high=0,pulse=0,level=pulse}=window.rhythm.sample();
    const drive=.55*level+.45*bass;
    if(useGL){
      gl.viewport(0,0,w,h);gl.uniform2f(uniforms.resolution,w,h);

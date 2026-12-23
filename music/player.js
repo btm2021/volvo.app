@@ -2,7 +2,6 @@
  const $=id=>document.getElementById(id), sheet=$('sheet'), panel=document.querySelector('aside');
  const endpoint='https://textdb.dev/api/data/bfde3773-8758-4d66-9d37-a4a655a20711';
  const game=!!$('startChill');
- let releaseDirect=null,directError=false,playRequested=false;
  const cache='prism.sources.v1';
  let sources=[], tracks=[], widget, current=0, index=0, duration=0, playing=false, ready=false, serial=0, request=0, timer;
  const time=ms=>Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0');
@@ -66,7 +65,6 @@
    index=(i+tracks.length)%tracks.length;
    const target=tracks[index];
    draw();
-   if(!game&&window.prismAPI)return mount(target.source,true,target.slot||0);
    if(current!==target.source||!ready)return mount(target.source,true,target.slot);
    if(target.slot==null)return mount(current,true);
    if(tracks.filter(t=>t.source===current).length===1){
@@ -76,40 +74,10 @@
    widget.skip(target.slot);widget.play();draw();
  }
  function mount(n,auto=false,slot=0){
-   releaseDirect?.();releaseDirect=null;directError=false;playRequested=false;
    const token=++serial, url=sources[n]; current=n;ready=false;status(false);clearTimeout(timer);
    rhythm.track(null);duration=0;progress(0);$('external').href=url;$('art').src='../art/sea.webp';
    $('title').textContent=tracks.find(t=>t.source===n)?.name||'SoundCloud';
    $('artist').textContent='Đang kết nối…';
-   if(!game&&window.prismAPI){
-     $('host').replaceChildren();
-     panel.hidden=true;
-     window.directPlayer(url,slot,auto,{
-       active:()=>token===serial,
-       register:fn=>{releaseDirect=fn},
-       display:sound=>{
-         display(sound);
-         $('external').href=sound.permalink_url||url;
-       },
-       progress,status,
-       ready:(items,controls)=>{
-         widget=controls;ready=true;
-         const offset=tracks.findIndex(t=>t.source===n);
-         tracks.splice(offset,tracks.filter(t=>t.source===n).length,...items.map((s,k)=>({
-           source:n,slot:k,name:s.title||'SoundCloud',by:s.user?.username||''
-         })));
-         index=offset+slot;draw();
-         if(playRequested&&!auto)controls.play();
-       },
-       finished:()=>select(index+1),
-       failed:reason=>{
-         releaseDirect=null;directError=true;ready=false;status(false);
-         $('artist').textContent=reason+' · ▶ thử lại';
-         $('artist').title=reason;
-       }
-     });
-     return;
-   }
    const frame=document.createElement('iframe');
    frame.title='SoundCloud';frame.allow='autoplay';
    frame.src='https://w.soundcloud.com/player/?url='+encodeURIComponent(url)+'&auto_play='+auto+'&hide_related=true&show_comments=false&visual=false';
@@ -170,8 +138,8 @@
    // Start a known playlist in the tap gesture. Refresh for next time
    // without interrupting a track that is already playing.
    let cached=[];
-   if(auto){try{cached=parse(localStorage.getItem(cache)||'')}catch{}}
-   if(cached.length)load(cached,true);
+   if(auto || !game){try{cached=parse(localStorage.getItem(cache)||'')}catch{}}
+   if(cached.length)load(cached,auto);
    try{
      const r=await fetch(endpoint,{cache:'no-store',signal:controller.signal});
      const urls=r.ok?parse(await r.text()):[];if(!urls.length)throw Error();
@@ -193,13 +161,10 @@
    request++;sheet.close();load(urls,true);
  };
  $('url').oninput=()=>$('url').setCustomValidity('');
- $('source').onclick=()=>{if(releaseDirect){$('external').click();return}if(!sources.length)return showQueue();panel.hidden=!panel.hidden};
+ $('source').onclick=()=>{if(!sources.length)return showQueue();panel.hidden=!panel.hidden};
  $('dismiss').onclick=()=>panel.hidden=true;
  $('external').onclick=e=>{if(window.VolvoCockpit?.openUrl){e.preventDefault();VolvoCockpit.openUrl($('external').href,true)}};
  $('play').onclick=()=>{
-   if(directError)return mount(current,true,tracks[index]?.slot||0);
-   if(releaseDirect&&!ready){playRequested=true;return}
-   if(releaseDirect){if(ready){if(playing)widget.pause();else widget.play()}return}
    if(!sources.length)return showQueue();if(!ready){panel.hidden=false;return}
    if(playing)widget.pause();else{widget.play();clearTimeout(timer);timer=setTimeout(()=>{if(!playing)panel.hidden=false},3000)}
  };
