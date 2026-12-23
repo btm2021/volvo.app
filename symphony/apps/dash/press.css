@@ -16,3 +16,11 @@
 body.cinema #dashRun{top:env(safe-area-inset-top,0px)}
 @media(max-height:440px){#dashRun{top:52px}.dash-readout{padding-block:3px}.dash-inputs{padding-block:3px}.dash-inputs button{min-height:43px}}
 @media(max-width:380px){.dash-inputs,.dash-readout{padding-inline:9px}.dash-inputs{gap:5px}.dash-inputs button{padding-inline:7px;font-size:14px}#dashPractice{font-size:12px}}
+
+.dash-inputs{grid-template-columns:auto minmax(0,1fr) auto}
+#dashRun[data-pilot=auto] .dash-inputs{grid-template-columns:1fr auto}
+.dash-modes{display:inline-flex;justify-self:start;border:1px solid #6b9588;border-radius:11px;overflow:hidden}
+.dash-modes button{padding:6px 12px;border-radius:0;color:#caddcf;background:#1c3c42}
+.dash-modes button[aria-pressed=true]{color:#112c2d;background:#c7ddc6}
+#dashHands{display:flex;gap:6px}#dashHands button{flex:1}
+@media(max-width:580px){#dashRun[data-pilot=hand] .dash-inputs{grid-template-columns:1fr auto;row-gap:5px}#dashRun[data-pilot=hand] #dashHands{grid-column:1/-1;grid-row:1}.dash-modes button{min-height:44px}}
