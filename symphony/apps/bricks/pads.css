@@ -1,0 +1,7 @@
+#strikePads{position:fixed;z-index:2;left:50%;bottom:calc(var(--dock,0px) + max(16px,env(safe-area-inset-bottom)));transform:translateX(-50%);display:grid;grid-template-columns:repeat(3,1fr);gap:4px;min-width:min(88vw,238px);text-align:center}
+.cinema #strikePads{bottom:max(8px,env(safe-area-inset-bottom))}
+#strikeHint{grid-column:1/-1;justify-self:center;color:#e8f8ff;background:#07111ad9;border-radius:12px;padding:2px 10px;font:650 12px/1.3 system-ui;pointer-events:none}
+#strikePads button{--ink:#ffbb78;border:1px solid var(--ink);color:var(--ink);background:#081522ec;border-radius:10px;min-height:44px;min-width:56px;padding:4px 14px;font-size:14px;touch-action:none}
+#strikePads button:nth-of-type(2){--ink:#87eddb}#strikePads button:nth-of-type(3){--ink:#d8aeff}
+#strikePads button.lit{background:var(--ink);color:#091421;box-shadow:0 0 10px color-mix(in srgb,var(--ink) 38%,transparent)}
+#strikePads button:focus-visible{outline:2px solid #fff;outline-offset:2px}

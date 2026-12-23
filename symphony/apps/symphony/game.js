@@ -6,7 +6,7 @@ const ctx = canvas.getContext('2d');
 let width = canvas.clientWidth || window.innerWidth, height = canvas.clientHeight || window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 1.5);
 function resizeCanvas() {
     width = canvas.clientWidth || window.innerWidth; height = canvas.clientHeight || window.innerHeight;
-    dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    dpr = Math.min(window.devicePixelRatio || 1, 1.4, Math.sqrt(1500000 / Math.max(1,width*height)));
     canvas.width = Math.floor(width * dpr); canvas.height = Math.floor(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
@@ -56,7 +56,7 @@ function fmtTime(s) {
    ===================================================================== */
 let audioCtx = null, analyser = null, masterGain = null, freqData = null, fileSrc = null;
 let isPlaying = false, audioMode = 'synth', synthTimer = null, synthStep = 0, synthStart = 0;
-const audio = { bass: 0, mid: 0, treble: 0, peak: 0.42, beat: false, lastBeat: 0 };
+const audio = { bass: 0, mid: 0, treble: 0, peak: 0.42, beat: false, lastBeat: 0, measured:false };
 
 function initAudio() {
     if (!audioCtx) {
@@ -130,23 +130,27 @@ function startChillMode() {
     audioMode = 'cloud';
     autoPilot = true;
     document.body.classList.add('chill');
-    $('deck').hidden = false;
+    $('deck').hidden = false; $('flightMode').hidden = false;
     hideWelcome();
     showBanner();
 }
 function updateAudio(nowMs) {
     if (audioMode === 'cloud') {
-        const {pulse, beat, bass, mid, high} = window.rhythm.sample();
-        audio.bass = bass ?? pulse;
-        audio.mid = mid ?? pulse * .7;
-        audio.treble = high ?? pulse * pulse;
-        audio.beat = beat;
-        if (beat) audio.lastBeat = nowMs;
+        // Both native and widget offer one consumable sample. BPM/transport isn't spectrum.
+        const frame = window.fjordOutput?.sample();
+        audio.measured = !!(frame && Number.isFinite(frame.bass) && Number.isFinite(frame.mid) && Number.isFinite(frame.high));
+        const level = v => Math.max(0,Math.min(1,v));
+        audio.bass = audio.measured ? level(frame.bass) : 0;
+        audio.mid = audio.measured ? level(frame.mid) : 0;
+        audio.treble = audio.measured ? level(frame.high) : 0;
+        audio.beat = audio.measured && !!frame.beat && audio.bass > .04;
+        if (audio.beat) audio.lastBeat = nowMs;
         return;
     }
     if (!analyser || !freqData || !isPlaying) {
-        audio.bass *= 0.9; audio.mid *= 0.9; audio.treble *= 0.9; audio.beat = false; return;
+        audio.measured = false; audio.bass *= 0.9; audio.mid *= 0.9; audio.treble *= 0.9; audio.beat = false; return;
     }
+    audio.measured = true;
     analyser.getByteFrequencyData(freqData);
     const hzPerBin = (audioCtx.sampleRate / 2) / freqData.length;
     let b = 0, bc = 0, m = 0, mc = 0, tr = 0, tc = 0;
@@ -157,11 +161,12 @@ function updateAudio(nowMs) {
         else if (hz > 2000) { tr += v; tc++; }
     }
     const rb = bc ? b / bc : 0, rm = mc ? m / mc : 0, rt = tc ? tr / tc : 0;
+    const bassRise = rb - audio.bass;
     audio.bass = audio.bass * 0.5 + rb * 0.5;
     audio.mid = audio.mid * 0.56 + rm * 0.44;
     audio.treble = audio.treble * 0.45 + rt * 0.55;
     audio.peak = Math.max(audio.peak * 0.992, audio.bass);
-    if (rb > Math.max(0.42, audio.peak * 0.84) && nowMs - audio.lastBeat > 220) {
+    if (bassRise > .05 && rb > Math.max(0.24, audio.peak * 0.80) && nowMs - audio.lastBeat > 220) {
         audio.beat = true; audio.lastBeat = nowMs;
     } else audio.beat = false;
 
@@ -211,9 +216,22 @@ function togglePlay() {
 ui.startSynthBtn.onclick = playBuiltIn;
 ui.startUploadBtn.onclick = () => ui.audioFileInput.click();
 ui.playPauseBtn.onclick = togglePlay;
-document.addEventListener('visibilitychange',()=>{if(document.hidden && isPlaying)togglePlay()});
-canvas.addEventListener('click',()=>{
-    if(audioMode==='cloud')document.body.classList.toggle('cinema');
+document.addEventListener('visibilitychange',()=>{if(document.hidden && !window.beatFeel?.nativeMusic && audioMode!=='cloud' && isPlaying)togglePlay()});
+let manualLane=1;
+const laneFraction=n=>.20+.30*n;
+const setLane=x=>{manualLane=Math.max(0,Math.min(2,Math.round((x/Math.max(1,width)-.20)/.30)))};
+$('flightMode').onclick=()=>{
+    autoPilot=!autoPilot;
+    if(!autoPilot)setLane(ship.x);
+    const btn=$('flightMode');
+    btn.textContent=autoPilot?'Tự lái':'Chọn làn';
+    btn.setAttribute('aria-pressed',String(!autoPilot));
+    btn.setAttribute('aria-label',autoPilot?'Chuyển sang chọn làn':'Bật tự lái');
+};
+canvas.addEventListener('click',e=>{
+    if(audioMode!=='cloud')return;
+    if(!autoPilot&&!document.body.classList.contains('cinema'))setLane(e.clientX);
+    else document.body.classList.toggle('cinema');
 });
 canvas.addEventListener('pointerdown',e=>{mx=e.clientX;my=e.clientY;ptrActive=true});
 ui.intensitySelect.onchange = () => { if (audioMode === 'synth' && isPlaying) startSynth(); };
@@ -317,13 +335,9 @@ const ship = {
     ovrTimer: 0, magTimer: 0, trail: [], aiX: width / 2, aiY: height * 0.74, aiTimer: 0
 };
 
-const stars = Array.from({ length: 160 }, (_, i) => ({
+const stars = Array.from({ length: 86 }, (_, i) => ({
     x: Math.random() * width, y: Math.random() * height,
     layer: i % 3, size: (i % 3) * 0.5 + 0.65, speed: (i % 3) * 0.55 + 0.35, phase: Math.random() * 6.28
-}));
-const nebulae = Array.from({ length: 4 }, (_, i) => ({
-    x: Math.random() * width, y: Math.random() * height,
-    r: 260 + i * 75, hueOffset: i * 44, vx: (Math.random() - 0.5) * 0.14, vy: 0.08 + Math.random() * 0.1
 }));
 // Faceted parallax asteroids & orbital station silhouettes
 const asteroids = Array.from({ length: 11 }, (_, i) => {
@@ -345,7 +359,7 @@ function addPopup(x, y, text, color = '#fff', size = 11) {
 }
 function addParticles(x, y, pHue, count, spd = 1) {
     for (let i = 0; i < count; i++) {
-        if (particles.length > 320) particles.shift();
+        if (particles.length >= 180) break;
         const a = Math.random() * 6.28, v = (1.2 + Math.random() * 4.8) * spd;
         particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, decay: 0.018 + Math.random() * 0.025, size: 1.5 + Math.random() * 3, hue: pHue + (Math.random() - 0.5) * 32 });
     }
@@ -360,7 +374,7 @@ function resetRun() {
     ship.mods = { shield: 1, magnet: 0, overclock: 0, aegis: 0 };
     ship.fireCd = 0; ship.droneCd = 0; ship.beamTimer = 0; ship.beamCd = 0;
     ship.aegisCd = 0; ship.flash = 0; ship.ovrTimer = 0; ship.magTimer = 0; ship.trail = [];
-    wave = 1; waveKills = 0; waveTarget = 12; score = 0;
+    wave = 1; waveKills = 0; waveTarget = 12; score = 0; flight.reset();
     slowMo = 1; hitStop = 0; shake = 0; activeBoss = null; bossSpawnedForWave = false;
     enemies.length = 0; bullets.length = 0; enemyBullets.length = 0; pickups.length = 0; waves.length = 0; popups.length = 0;
     ui.bossHud.classList.add('opacity-0');
@@ -475,6 +489,8 @@ const keys = {}; let mx = width / 2, my = height * 0.74, ptrActive = false;
 window.addEventListener('keydown', (e) => {
     if ($('sheet').open || e.target.matches('input,select')) return;
     if (audioMode === 'cloud') {
+        if(!autoPilot && /^Digit[123]$/.test(e.code)) {manualLane=Number(e.code.slice(-1))-1;return;}
+        if(!autoPilot && (e.code==='ArrowLeft'||e.code==='ArrowRight')) {e.preventDefault();manualLane=Math.max(0,Math.min(2,manualLane+(e.code==='ArrowLeft'?-1:1)));return;}
         if (e.code === 'Space' && e.target === document.body) { e.preventDefault(); togglePlay(); }
         return;
     }
@@ -505,7 +521,21 @@ function runAI(dt, sec) {
             const d = Math.hypot(p.x - ship.x, p.y - ship.y) * (p.kind === 'item' ? 0.42 : 1);
             if (d < bestD) { bestD = d; bestP = p; }
         }
-        if (bestP) { fx += (bestP.x - ship.x) * 0.016; fy += (bestP.y - ship.y) * 0.016; }
+        // Commit to the most urgent reachable note, but keep dodging bullets and the boss.
+        let next=null,soon=Infinity;
+        for(const n of flight.notes){
+            const rise=ship.y/height-n.y;
+            if(rise<-.035)continue;
+            const eta=rise/n.velocity;
+            const distance=Math.abs(width*laneFraction(n.lane)-ship.x);
+            if(distance>58+Math.max(0,eta)*345 || eta>=soon)continue;
+            next=n;soon=eta;
+        }
+        if(next){
+            const dx=width*laneFraction(next.lane)-ship.x;
+            fx+=dx*.033;fy+=(height*.74-ship.y)*.017;
+        }
+        if (bestP && !next) { fx += (bestP.x - ship.x) * 0.016; fy += (bestP.y - ship.y) * 0.016; }
         const aimX = activeBoss ? activeBoss.x + Math.sin(sec * 1.1) * 95 : width * 0.5 + Math.sin(sec * 0.7) * (width * 0.26);
         const aimY = height * 0.74 + Math.cos(nowMsSec(sec)) * 26;
         fx += (aimX - ship.x) * 0.006; fy += (aimY - ship.y) * 0.006;
@@ -592,37 +622,37 @@ ui.redeployBtn.onclick = resetRun;
 let lastTime = performance.now(), spawnTimer = 0;
 
 const motion = window.createBeatMotion();
-    function playAccent() {
-      const colour = [24, 170, 285][motion.band];
-      const power = motion.strength;
-      if (motion.band === 0) {
-        // A limited bass shield clears nearby shots, never the whole field.
-        const radius = 44 + power * 68;
-        addWave(ship.x, ship.y, colour, radius, 3);
-        let budget = 3;
-        for (let i = enemyBullets.length - 1; i >= 0 && budget; i--) {
-          const b = enemyBullets[i];
-          if (Math.hypot(b.x - ship.x, b.y - ship.y) > radius) continue;
-          addParticles(b.x, b.y, colour, 4, .6);
-          enemyBullets.splice(i, 1);
-          budget--;
+const flight=window.createFlightScore();
+const ROUTES=[
+    {name:'KHIÊN',color:'#ffbe79',hue:31},
+    {name:'KHÓA',color:'#84ead7',hue:166},
+    {name:'HÚT',color:'#c6a0fb',hue:270}
+];
+function collectNote(note,chain,x,y){
+    const tone=ROUTES[note.lane],bonus=35*Math.min(4,chain);
+    score+=bonus;
+    addWave(x,y,tone.hue,62+note.power*36,3);
+    if(note.lane===0){
+        ship.shield=Math.min(ship.maxShield,ship.shield+7+6*note.power);
+        for(let i=enemyBullets.length-1;i>=0;i--){
+            const p=enemyBullets[i],dx=p.x-ship.x,dy=p.y-ship.y;
+            if(dx*dx+dy*dy<100*100){enemyBullets.splice(i,1);addParticles(p.x,p.y,tone.hue,3,.6)}
         }
-      } else {
-        const guided = motion.band === 1;
-        const angles = guided ? [-.45, .45] : [-.52, -.26, 0, .26, .52];
-        for (const a of angles) {
-          if (bullets.length >= 140) break;
-          const x = ship.x + Math.sin(a) * 32;
-          bullets.push({ x, y:ship.y, vx:Math.sin(a)*12, vy:-Math.cos(a)*12,
-            hue:colour, size:guided ? 4 : 2.5, homing:guided, trail:[],
-            dmg:dmgMult() * (guided ? .95 : .48) * (.7 + power * .6) });
-        }
-        addWave(ship.x, ship.y, colour, guided ? 70 : 110, 2);
-      }
+    }else if(note.lane===1){
+        for(let i=-1;i<=1&&bullets.length<110;i++) bullets.push({x:ship.x+i*15,y:ship.y-12,
+            vx:i*4,vy:-10,hue:tone.hue,size:4.6,homing:true,dmg:dmgMult()*(2.0+note.power),trail:[]});
+    }else{
+        ship.magTimer=Math.max(ship.magTimer,1.25+.75*note.power);
     }
-    function update(rawDt, nowMs) {
+    if(chain%4===0){
+        ship.beamTimer=Math.max(ship.beamTimer,.72);
+        addPopup(x,y-32,'CỘNG HƯỞNG ×4','#fff3aa',15);
+    }else addPopup(x,y-28,tone.name+' +'+bonus,tone.color,12);
+}
+let nextHud=0;
+function update(rawDt, nowMs) {
     updateAudio(nowMs);
-      motion.update(rawDt, audio.bass, audio.mid, audio.treble, audio.beat);
+    motion.update(rawDt,audio.bass,audio.mid,audio.treble,audio.beat);
     if (hitStop > 0) { hitStop -= rawDt; return; }
     if (gameState === 'upgrading') {
         upgradeTimer -= rawDt;
@@ -641,9 +671,8 @@ const motion = window.createBeatMotion();
     hue += (sectorHue - hue) * 0.01 + audio.mid * 0.08;
     shake *= 0.86;
     gridScroll = (gridScroll + (1.2 + audio.bass * 2.5) * slowMo) % 48;
-    if (motion.hit && gameState === 'playing') playAccent();
+    if (gameState === 'playing') flight.hear(rawDt, audio, motion.pace);
 
-    for (const n of nebulae) { n.x += n.vx; n.y += n.vy; if (n.y > height + n.r) { n.y = -n.r; n.x = Math.random() * width; } }
     for (const s of stars) { s.y += s.speed * (1 + audio.bass * 2.2) * slowMo; if (s.y > height) { s.y = -4; s.x = Math.random() * width; } }
     for (const a of asteroids) {
         a.y += a.speed * (1 + audio.bass * 0.6) * slowMo; a.rot += a.rotSpd;
@@ -661,7 +690,10 @@ const motion = window.createBeatMotion();
         if (ship.magTimer > 0) ship.magTimer -= dt;
 
         if (autoPilot) runAI(dt, sec);
-        else {
+        else if(audioMode==='cloud'){
+            ship.vx=Math.max(-9,Math.min(9,(width*laneFraction(manualLane)-ship.x)*.18));
+            ship.vy=(height*.74-ship.y)*.13;
+        } else {
             const l = keys.ArrowLeft || keys.KeyA, r = keys.ArrowRight || keys.KeyD, u = keys.ArrowUp || keys.KeyW, d = keys.ArrowDown || keys.KeyS;
             if (l || r || u || d) { ptrActive = false; ship.vx = ((r ? 1 : 0) - (l ? 1 : 0)) * 7; ship.vy = ((d ? 1 : 0) - (u ? 1 : 0)) * 7; }
             else if (ptrActive) { ship.vx = (mx - ship.x) * 0.17; ship.vy = (my - ship.y) * 0.17; }
@@ -670,6 +702,7 @@ const motion = window.createBeatMotion();
         ship.x = Math.max(26, Math.min(width - 26, ship.x + ship.vx * slowMo));
         ship.y = Math.max(26, Math.min(height - 26, ship.y + ship.vy * slowMo));
         ship.angle = ship.vx * 0.05;
+        flight.advance(dt,width,height,ship,collectNote);
         ship.trail.unshift({ x: ship.x, y: ship.y + 15 }); if (ship.trail.length > 15) ship.trail.pop();
 
         ship.fireCd -= dt * (.5 + .5 * motion.pace);
@@ -827,6 +860,9 @@ const motion = window.createBeatMotion();
     for (let i = waves.length - 1; i >= 0; i--) { const w = waves[i]; w.r += (w.maxR - w.r) * 0.12 + 2; w.life -= 0.032; if (w.life <= 0) waves.splice(i, 1); }
     for (let i = popups.length - 1; i >= 0; i--) { const pp = popups[i]; pp.y += pp.vy; pp.life -= 0.022; if (pp.life <= 0) popups.splice(i, 1); }
 
+    // Visible motion stays at display rate; DOM text and meter values need only 9 Hz.
+    if(nowMs<nextHud)return;
+    nextHud=nowMs+110;
     // HUD Sync
     ui.sectorText.textContent = Math.ceil(wave / 2);
     ui.waveText.textContent = wave;
@@ -844,7 +880,8 @@ const motion = window.createBeatMotion();
     const buffs = [];
     if (ship.ovrTimer > 0) buffs.push(`<span class="px-1.5 py-0.5 rounded bg-orange-500/20 text-orange-300 text-[9px] font-mono-num border border-orange-400/30">OVR ${Math.ceil(ship.ovrTimer)}s</span>`);
     if (ship.magTimer > 0) buffs.push(`<span class="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 text-[9px] font-mono-num border border-cyan-400/30">MAG ${Math.ceil(ship.magTimer)}s</span>`);
-    ui.activeBuffs.innerHTML = buffs.join('');
+    const activeBuffs=buffs.join('');
+    if(activeBuffs!==ui.activeBuffs.dataset.last){ui.activeBuffs.dataset.last=activeBuffs;ui.activeBuffs.innerHTML=activeBuffs;}
 
     if (audioMode === 'file' && isFinite(ui.audioEl.duration) && ui.audioEl.duration > 0) {
         ui.progressFill.style.width = `${(ui.audioEl.currentTime / ui.audioEl.duration) * 100}%`;
@@ -865,23 +902,62 @@ function poly(x, y, r, sides, ang) {
     ctx.closePath();
 }
 
+// Cache the atmosphere once per sector and viewport instead of shading five full-screen
+// gradients per frame. Ships, notes and projectiles remain sharp at the canvas resolution.
+const sky=document.createElement('canvas');
+let skyKey='';
+function paintSky(){
+    const sector=Math.ceil(wave/2),key=width+':'+height+':'+sector;
+    if(skyKey!==key){
+        const scale=Math.min(1,432/Math.max(1,width,height));
+        sky.width=Math.max(1,Math.round(width*scale));sky.height=Math.max(1,Math.round(height*scale));
+        const g=sky.getContext('2d'),w=sky.width,h=sky.height,H=(218+(sector-1)*42)%360;
+        g.fillStyle='#060919';g.fillRect(0,0,w,h);
+        const clouds=[[.31,.27,.85,H],[.68,.65,.49,H+35],[.83,.18,.37,H+83]];
+        for(const [x,y,r,tone] of clouds){
+            const cx=x*w,cy=y*h;
+            const grad=g.createRadialGradient(cx,cy,0,cx,cy,Math.max(w,h)*r);
+            grad.addColorStop(0,'hsla('+tone+',72%,44%,.22)');grad.addColorStop(1,'rgba(0,0,0,0)');
+            g.fillStyle=grad;g.fillRect(0,0,w,h);
+        }
+        skyKey=key;
+    }
+    ctx.drawImage(sky,-16,-16,width+32,height+32);
+}
+function paintFlight(){
+    const manual=audioMode==='cloud'&&!autoPilot;
+    if(!manual&&!flight.signal&&!flight.notes.length)return;
+    const y0=.105*height,y1=ship.y,hot=flight.flare;
+    ctx.save();ctx.lineCap='round';ctx.textAlign='center';ctx.font='700 10px system-ui';
+    for(let i=0;i<3;i++){
+        const x=laneFraction(i)*width,route=ROUTES[i],target=manual&&manualLane===i;
+        ctx.strokeStyle=ctx.fillStyle=route.color;
+        ctx.globalAlpha=.1+(flight.lane===i?hot*.43:0)+(target ? .15 : 0);
+        ctx.lineWidth=target?2:1;ctx.beginPath();ctx.moveTo(x,y0);ctx.lineTo(x,y1-10);ctx.stroke();
+        ctx.globalAlpha=.60+(target ? .28 : 0);
+        ctx.lineWidth=2;const r=12+(flight.lane===i?hot*4:0);
+        ctx.beginPath();ctx.moveTo(x-r,y1-7);ctx.lineTo(x-r,y1+2);ctx.lineTo(x+r,y1+2);ctx.lineTo(x+r,y1-7);ctx.stroke();
+        ctx.fillText(route.name,x,y1+17);
+    }
+    for(const n of flight.notes){
+        const x=width*laneFraction(n.lane),y=height*n.y,route=ROUTES[n.lane];
+        ctx.globalAlpha=.5;ctx.strokeStyle=route.color;ctx.lineWidth=4;ctx.beginPath();
+        ctx.moveTo(x,y-19);ctx.lineTo(x,y-5);ctx.stroke();
+        ctx.globalAlpha=.98;ctx.fillStyle='#152234';ctx.lineWidth=2.8;
+        if(n.lane===0)poly(x,y,11.5,6,Math.PI/6);
+        else if(n.lane===1)poly(x,y,11,4,Math.PI/2);
+        else {ctx.beginPath();ctx.arc(x,y,9.5,0,Math.PI*2)}
+        ctx.fill();ctx.stroke();ctx.fillStyle=route.color;ctx.beginPath();ctx.arc(x,y,3+n.power*1.5,0,Math.PI*2);ctx.fill();
+    }
+    ctx.restore();
+}
+
 function render(nowMs) {
     const sec = nowMs * 0.001;
     ctx.save();
     if (shake > 0.2) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
 
-    // 1. Deep-space atmospheric backdrop
-    const bg = ctx.createRadialGradient(width * 0.5, height * 0.38, 40, width * 0.5, height * 0.5, Math.max(width, height) * 0.95);
-    bg.addColorStop(0, `hsla(${hue}, 50%, ${11 + audio.bass * 6}%, 1)`);
-    bg.addColorStop(0.55, '#070c1a'); bg.addColorStop(1, '#03050b');
-    ctx.fillStyle = bg; ctx.fillRect(-20, -20, width + 40, height + 40);
-
-    for (const n of nebulae) {
-        const g = ctx.createRadialGradient(n.x, n.y, 10, n.x, n.y, n.r);
-        g.addColorStop(0, `hsla(${(hue + n.hueOffset) % 360}, 70%, 48%, ${0.08 + audio.bass * 0.045})`);
-        g.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2); ctx.fill();
-    }
+    paintSky();
 
     // 2. Subtle bass-reactive perspective grid
     ctx.save();
@@ -924,6 +1000,8 @@ function render(nowMs) {
         ctx.fillStyle = `rgba(226,238,255,${al})`;
         ctx.beginPath(); ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2); ctx.fill();
     }
+
+    paintFlight();
 
     // Shockwave rings
     for (const w of waves) {

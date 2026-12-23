@@ -6,15 +6,31 @@
 
   $('welcomeOverlay').style.background = 'linear-gradient(transparent 25%,#060c18e6 75%)';
 
-  window.startChillMode = () => {
-    document.body.classList.add('chill');
-    $('deck').hidden = false;
-    $('welcomeOverlay').style.display = 'none';
-    relayout();
+  let inRace=false, playerOpen=false, autoShift=false;
+  function showMusic(on){
+    playerOpen=on;document.body.classList.remove('cinema');document.body.classList.toggle('race-player',on);
+    $('deck').hidden=!on;$('raceMusic').setAttribute('aria-expanded',String(on));
+    $('raceMusic').textContent=on?'Về đường đua':'Nhạc';cancelTiming();relayout();
+  }
+  window.startChillMode=()=>{
+    if(inRace)return;inRace=true;
+    document.body.classList.add('chill');$('welcomeOverlay').hidden=true;
+    $('raceShift').hidden=$('raceMusic').hidden=false;showMusic(false);paintPaddle();schedule();
   };
-  canvas.addEventListener('click', () => {
-    if (document.body.classList.contains('chill')) document.body.classList.toggle('cinema');
-    relayout();
+  $('raceMusic').onclick=()=>showMusic(!playerOpen);
+  $('hide').addEventListener('click',()=>showMusic(false));
+  $('raceAuto').onclick=()=>{
+    autoShift=!autoShift;cancelTiming();advice(autoShift?'Hộp số tự bắt các nhịp thật.':'Bạn điều khiển chân số.');paintPaddle();
+  };
+  $('racePaddle').onclick=()=>tapPaddle();
+  canvas.addEventListener('click',()=>{
+    if(!inRace)return;
+    if(playerOpen)showMusic(false);else document.body.classList.toggle('cinema');
+    cancelTiming();relayout();
+  });
+  document.addEventListener('keydown',e=>{
+    if(!inRace||e.repeat||playerOpen||document.querySelector('dialog[open]')||/BUTTON|INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
+    if(e.code==='Space'){e.preventDefault();tapPaddle();}
   });
 
   // ---------- constants ----------
@@ -45,7 +61,12 @@
   let time = 0, dist = 0, onDist = 0, segs = [{ type: 'city', start: -100, end: 2600 }], segNo = 0;
   let car = { lane: 1, x: laneX(1), vx: 0, v: 40, braking: 0, spin: 0, crash: 0, safe: 0, think: .8, cool: 0 };
   let traffic = [], sparks = [], works = [], toast = { text: '', t: 0, hue: 170 };
-  let bass = 0, mid = 0, high = 0, energy = 0, flash = 0, wave = 999, loud = 0, boost = 0, boostCool = 6, shake = 0;
+  let bass=0,mid=0,high=0,energy=0,flash=0,wave=999,boost=0,boostTotal=4.5,shake=0;
+  const audio=window.createBandResonance();
+  let lastDown=-Infinity,previousDown=-Infinity,triggeredAt=-Infinity,lastTap=-Infinity,bufferedAt=-Infinity;
+  let beatSpan=.66,windowEnd=-Infinity,gear=1,chain=0,guard=0,freeShiftAt=-Infinity;
+  let signalAt=-Infinity,measuredKickAt=-Infinity,shiftLive=false,offerHigh=false,offerMid=false,uiState='';
+  let matched=0,early=0;
   let curve = 0, curveAim = 0, curveT = 4, pan = 0, gap = 30, rusher = 8, distract = 0, incident = rand(110, 200), idle = 5, beats = 0, fwCool = 0;
   let bgNow = 'city', bgOld = 'city', fade = 1, sceneShown = 'city';
   const score = { leg: 1, legAt: 0, passed: 0, near: 0, crashes: 0, boosts: 0, changes: 0, legPassed: 0 };
@@ -67,27 +88,71 @@
   }
 
   // ---------- music ----------
-  function listen(dt) {
-    // Read exactly once per frame: the beat flag is consumed by the read.
-    const s = window.rhythm?.sample() || {};
-    const pulse = s.pulse || 0;
-    const ease = (old, v) => old + (v - old) * Math.min(1, dt * (v > old ? 18 : 6));
-    bass = ease(bass, s.bass ?? pulse);
-    mid = ease(mid, s.mid ?? pulse * .7);
-    high = ease(high, s.high ?? pulse * pulse);
-    energy += (clamp(s.level ?? pulse, 0, 1) - energy) * Math.min(1, dt * 1.4);
-    flash = Math.max(0, flash - dt * 4);
-    fwCool -= dt;
-    if (s.beat) {
-      flash = 1; wave = 0; beats = (beats + 1) % 64;
-      if (fwCool <= 0 && (energy > .5 || beats % 6 === 0)) { firework(); fwCool = energy > .65 ? .35 : 1.1; }
+  const advice=txt=>{if($('raceAdvice').textContent!==txt)$('raceAdvice').textContent=txt;};
+  function cancelTiming(){
+    lastDown=previousDown=triggeredAt=bufferedAt=windowEnd=signalAt=measuredKickAt=-Infinity;shiftLive=false;
+  }
+  function paintPaddle(){
+    const open=shiftLive&&time<=windowEnd&&triggeredAt!==lastDown&&!car.crash&&boost<=0;
+    const state=(open?1:0)|(shiftLive?2:0)|(gear<<2)|(chain<<5)|(boost>0?128:0)|(guard>0?256:0)|(autoShift?512:0)|(car.crash?1024:0);
+    if(state===uiState)return;uiState=state;
+    $('raceGear').textContent='Số '+gear+(guard>0?' · Khiên':'');
+    [...$('raceShift').querySelectorAll('.race-pips i')].forEach((p,i)=>p.classList.toggle('filled',boost>0||i<chain));
+    $('racePaddle').classList.toggle('open',open);$('racePaddle').disabled=autoShift||!!car.crash||boost>0;
+    $('raceCue').textContent=car.crash?'Đang hồi phục':boost>0?'NITRO ĐANG BẬT':open?'NGAY BÂY GIỜ':shiftLive?'Chờ nhịp trống':'Chế độ tự do';
+    $('raceAuto').setAttribute('aria-pressed',String(autoShift));$('raceAuto').textContent=autoShift?'Tự lái: bật':'Tự lái: tắt';
+  }
+  function completeShift(){
+    if(triggeredAt===lastDown||time>windowEnd||car.crash||boost>0)return;
+    triggeredAt=lastDown;bufferedAt=-Infinity;matched++;chain++;gear=Math.min(4,gear+1);
+    if(chain>=3){
+      chain=0;boostTotal=offerMid?5.2:4;boost=boostTotal;score.boosts++;
+      if(offerHigh)guard=4.5;
+      const text=offerHigh?'NITRO + KHIÊN':offerMid?'NITRO KÉO DÀI':'NITRO';
+      say(text,offerHigh?46:185,1.55);advice(offerHigh?'Âm cao: khiên chặn một va chạm.':offerMid?'Âm trung: turbo kéo dài.':'Ba lần sang số đúng nhịp!');
+    }else{advice((autoShift?'Tự sang số':'Khớp trống')+' · '+chain+'/3 để mở nitro.');}
+    paintPaddle();
+  }
+  function tapPaddle(){
+    if(!inRace||playerOpen||document.hidden||autoShift||car.crash||boost>0||time-lastTap<.16)return;
+    lastTap=time;
+    if(!shiftLive){
+      if(time-freeShiftAt>.60){gear=gear>=4?1:gear+1;freeShiftAt=time;advice('Số '+gear+' · tuyến tự do, không cộng chuỗi nhạc.');paintPaddle();}
+      return;
     }
-    loud = energy > .56 ? loud + dt : 0;
-    boostCool -= dt;
-    if (loud > .8 && boostCool <= 0 && !car.crash) {
-      boost = 4.5; boostCool = 15; score.boosts++;
-      say('TĂNG TỐC', 190);
+    if(time<=windowEnd&&triggeredAt!==lastDown){completeShift();return;}
+    // A tap just before the *next measured kick* is accepted; this never schedules a new beat.
+    bufferedAt=time;
+    if(triggeredAt!==lastDown)advice('Chờ chân số sáng theo tiếng trống.');
+  }
+  function listen(dt){
+    audio.read(dt); // One real three-band packet. Missing data never becomes simulated bass.
+    [bass,mid,high]=audio.levels;
+    energy+=((.46*bass+.36*mid+.18*high)-energy)*Math.min(1,dt*2.4);
+    flash=Math.max(0,flash-dt*4);fwCool-=dt;guard=Math.max(0,guard-dt);
+    if(audio.live)signalAt=time;
+    if(audio.live&&audio.hits[0])measuredKickAt=time;
+    // A sustained ambient track with no actual kicks remains playable in free gear.
+    // Brief rests between genuine kicks do not cancel an offered shift prematurely.
+    shiftLive=time-signalAt<.74&&time-measuredKickAt<2.1;
+    if(!shiftLive){windowEnd=bufferedAt=-Infinity;chain=0;}
+    if(bufferedAt!==-Infinity&&time-bufferedAt>.11){bufferedAt=-Infinity;early++;if(triggeredAt!==lastDown){chain=0;advice('Hụt nhịp. Chờ tiếng trống sau.');}}
+    if(audio.live&&audio.hits[0]){
+      flash=1;wave=0;beats=(beats+1)%64;
+      if(fwCool<=0&&(energy>.5||beats%6===0)){firework();fwCool=energy>.65?.45:1.1;}
+      if(inRace&&!playerOpen&&!car.crash&&boost<=0){
+        // The actual inter-kick interval sets the judgement window. If an offered window
+        // expires without a shift, the three-hit chain breaks; offline play requires no taps.
+        if(lastDown!==-Infinity&&triggeredAt!==lastDown&&time>windowEnd)chain=0;
+        previousDown=lastDown;lastDown=time;
+        const gap=lastDown-previousDown;if(gap>=.32&&gap<1.6)beatSpan+=(gap-beatSpan)*.35;
+        windowEnd=time+clamp(.67*beatSpan,.32,.57);
+        offerHigh=high>mid*.97&&high>bass*.55;offerMid=!offerHigh&&mid>bass*.62;
+        if(autoShift||(!document.body.classList.contains('cinema')&&time-bufferedAt<=.11))completeShift();
+      }
     }
+    if(autoShift&&!shiftLive&&!car.crash&&boost<=0&&time-freeShiftAt>2.3){gear=Math.min(4,gear+1);freeShiftAt=time;}
+    paintPaddle();
   }
   function say(text, hue, t = 1.6) { toast = { text, hue, t }; }
   function firework() {
@@ -213,7 +278,7 @@
   function drive(dt) {
     car.safe = Math.max(0, car.safe - dt);
     boost = Math.max(0, boost - dt);
-    let want = 40 + 34 * energy + 5 * bass + (boost ? 22 : 0), limit = want;
+    let want = 29 + gear*6.5 + 12*energy + 4*bass + (boost ? 22 : 0), limit = want;
     for (const c of traffic) if (Math.abs(c.x - car.x) < 2.3 && c.rel > 0 && c.rel < 70)
       limit = Math.min(limit, c.v - 2 + Math.max(0, c.rel - 7) * (c.rude ? 2.6 : 1.7));
     if (distract) limit = want;
@@ -235,6 +300,8 @@
       const k = KINDS[c.kind], dx = Math.abs(c.x - car.x), over = c.rel < 4.4 && c.rel + k.len > .2;
       if (car.crash || car.safe) break;
       if (over && dx < (k.w + 2) / 2 - .25) {
+        if(guard>0){guard=0;car.safe=1.7;spark(car.x,3,190,11);say('KHIÊN ĐÃ ĐỠ',188,1);advice('Khiên đã hấp thụ va chạm.');break;}
+        chain=0;gear=1;windowEnd=bufferedAt=-Infinity;
         car.crash = 1.8; boost = 0; score.crashes++; shake = 1; c.hit = true;
         spark(car.x + (c.x - car.x) / 2, 3, 35, 30);
         c.cruise = c.v = Math.min(62, car.v + 8);
@@ -396,8 +463,8 @@
 
   // ---------- layout ----------
   function area() {
-    const top = 0;
-    const bottom = vh - 8;
+    const top=document.body.classList.contains('cinema')?0:Math.min(59,vh*.13);
+    const bottom=vh-8;
     return { x: 0, y: top, w: vw, h: Math.max(160, bottom - top) };
   }
   function relayout() {
@@ -839,7 +906,7 @@
       ctx.fillText('km/h', 24 + w, top + 30);
       ctx.fillStyle = '#ffffff24'; ctx.fillRect(18, top + 40, 120, 4);
       ctx.fillStyle = boost ? '#8fdcff' : '#91f6e3';
-      ctx.fillRect(18, top + 40, 120 * (boost ? boost / 4.5 : clamp(energy, 0, 1)), 4);
+      ctx.fillRect(18, top + 40, 120 * (boost ? boost / boostTotal : clamp(energy, 0, 1)), 4);
       ctx.textAlign = 'right';
       ctx.fillStyle = '#dbe9f7'; ctx.font = '700 15px system-ui';
       ctx.fillText(`Chặng ${score.leg}  ·  ${((dist - score.legAt) / 1000).toFixed(1).replace('.', ',')} km`, vw - 18, top + 17);
@@ -858,7 +925,7 @@
   }
   function render() {
     camX = car.x * .62;
-    zoom = 1 - (boost ? Math.min(.09, boost * .1, (4.5 - boost) * .2) : 0) + .008 * flash * bass;
+    zoom = 1 - (boost ? Math.min(.09, boost * .1, (boostTotal - boost) * .2) : 0) + .008 * flash * bass;
     shx = shake ? rand(-9, 9) * shake : 0;
     shy = shake ? rand(-7, 7) * shake : Math.sin(time * 31) * clamp(car.v - 55, 0, 40) * .02;
     background();
@@ -869,25 +936,25 @@
   }
 
   // ---------- loop ----------
-  let last = 0;
-  function loop(now) {
-    requestAnimationFrame(loop);
-    if (document.hidden) { last = now; return; }
-    const dt = Math.min(.05, (now - last) / 1000 || 0);
-    last = now;
-    if (++frameNo % 20 === 0) {
-      const a = area();
-      if (vw !== canvas.clientWidth || vh !== canvas.clientHeight || Math.abs(a.h - field.h) > 2 || Math.abs(a.y - field.y) > 2) relayout();
+  let last=0,queued=0,ready=false;
+  function schedule(){if(inRace&&ready&&!queued&&!document.hidden)queued=requestAnimationFrame(loop);}
+  function loop(now){
+    queued=0;if(document.hidden||!inRace)return;
+    const dt=last?Math.max(0,Math.min(.065,(now-last)/1000)):1/60;last=now;
+    if(++frameNo%20===0){
+      const a=area();if(vw!==canvas.clientWidth||vh!==canvas.clientHeight||Math.abs(a.h-field.h)>2||Math.abs(a.y-field.y)>2)relayout();
     }
-    step(dt);
-    render();
+    if(!playerOpen){step(dt);render();}
+    schedule();
   }
-  addEventListener('resize', relayout);
-  addEventListener('load', () => {
-    relayout();
-    extend();
-    for (const [lane, rel, kind] of [[0, 30, 'sedan'], [2, 48, 'van'], [3, 85, 'coupe'], [1, 120, 'truck']]) add(lane, rel, 27, kind);
-    requestAnimationFrame(loop);
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden){cancelAnimationFrame(queued);queued=0;last=0;cancelTiming();chain=0;}else schedule();
+  });
+  addEventListener('resize',relayout);
+  addEventListener('load',()=>{
+    ready=true;relayout();extend();
+    for(const [lane,rel,kind] of [[0,30,'sedan'],[2,48,'van'],[3,85,'coupe'],[1,120,'truck']])add(lane,rel,27,kind);
+    schedule();
   });
   // For tests: advance without drawing.
   window.beatGame = {
@@ -895,7 +962,7 @@
     stats: () => ({
       leg: score.leg, km: +(dist / 1000).toFixed(1), speed: Math.round(car.v * 3.6), passed: score.passed, near: score.near,
       crashes: score.crashes, boosts: score.boosts, changes: score.changes, scene: segAt(dist).type,
-      cars: traffic.length, sparks: sparks.length, works: works.length, segs: segs.length
+      cars:traffic.length,sparks:sparks.length,works:works.length,segs:segs.length,gear,chain,matched,early,guard,hasSpectrum:shiftLive
     })
   };
 })();

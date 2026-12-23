@@ -16,13 +16,23 @@
   const districts=[['Bờ sông','#122d42','#76c8c4'],['Phố cảng','#352d4c','#f3a572'],['Vườn đêm','#18383c','#8cd4a0']];
   const tones=['#52e4d0','#ffa67c','#daa2ff'];
   const btns=[$('ctLeft'),$('ctRight')], reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  const band=[0,0,0], targetBand=[0,0,0];
+  const audio=window.createBandResonance(), band=audio.levels;
   let W=1,H=1,D=1, horizon=0, near=0, clock=0, lastFrame=0, raf=0;
   let active=false, paused=false, automatic=false, music=false, live=false;
   let round=0, delivered=0, score=0, combo=0, record=0, lastTarget=-1;
   let paths=[], dest=0, chosen=-1, locked=false, progress=0, waiting=false, dwell=0;
-  let peak=0, shock=0, foil=0, nextHigh=0, highWas=false, lastHUD=0;
-  let stamped=false, beatAt=-Infinity, stampTry=-Infinity;
+  let peak=0,shock=0,lastHUD=0,driveReserve=0,releaseWait=0;
+  let riders=0,door=-1,openUntil=0,lastDoor=-Infinity,lastKick=-Infinity,beatSpan=.64;
+  const doorNames=['âm trung','âm cao'];
+  function clearSignal(){door=-1;openUntil=0;lastDoor=-Infinity;lastKick=-Infinity;releaseWait=0;driveReserve=0;}
+  function board(side){
+    if(door<0||clock>openUntil||paused||music)return;
+    const correct=side===door;door=-1;
+    if(correct){riders++;driveReserve=Math.min(.12,driveReserve+.04);
+      message(riders===3?'Đủ ba khách! Tàu được chạy tốc hành.':'Đón được khách · '+riders+'/3. Chờ cửa sáng tiếp theo.');}
+    else message('Nhỡ một khách. Cửa sẽ mở lại ở tiếng trống sau.');
+    drawHUD();
+  }
   const marks=[], dust=[], MAX_DUST=48;
   try {record=Math.max(0,Number(localStorage.getItem('fjord.city.line.best.v1'))||0);} catch {}
   const ticket=()=>stations[paths[dest]], district=()=>districts[Math.floor(delivered/CLEAR)%districts.length];
@@ -34,11 +44,12 @@
     $('ctLeg').textContent=district()[0]+' · '+(delivered%CLEAR)+'/'+CLEAR+' vé';
     $('ctScore').textContent=score+' điểm';$('ctRecord').textContent='Kỷ lục '+record;
     for(let i=0;i<2;i++){
-      const s=stations[paths[i]], b=btns[i]; b.querySelector('b').textContent=s.mark+' '+s.name;
-      b.style.setProperty('--line',s.color);pill(b,chosen===i);
-      const punch=locked&&i===chosen&&chosen===dest&&dwell<=0;
-      b.querySelector('small').textContent=punch?(stamped?'VÉ ĐÃ BẤM':'BẤM VÉ THEO BASS'):(i?'GHI PHẢI ↗':'↖ GHI TRÁI');
-      b.disabled=paused||automatic||(locked&&(!punch||stamped));
+      const station=stations[paths[i]], b=btns[i], boarding=locked&&chosen===dest&&dwell<=0;
+      b.style.setProperty('--line',boarding?tones[i+1]:station.color);
+      b.querySelector('b').textContent=boarding?((i?'✧ ':'♫ ')+doorNames[i]):station.mark+' '+station.name;
+      b.querySelector('small').textContent=boarding?(riders>=3?'ĐỦ KHÁCH':door===i?'CỬA ĐANG MỞ':(i?'CỬA PHẢI':'CỬA TRÁI')):(i?'GHI PHẢI ↗':'↖ GHI TRÁI');
+      b.classList.toggle('ct-door-open',boarding&&door===i);pill(b,boarding?door===i:chosen===i);
+      b.disabled=paused||automatic||(locked&&(!boarding||door<0||riders>=3));
     }
     pill($('ctAuto'),automatic);$('ctAuto').textContent=automatic?'Tự lái: bật':'Tự lái: tắt';
     pill($('ctPause'),paused);$('ctPause').textContent=paused?'Đi tiếp':'Tạm dừng';
@@ -48,7 +59,7 @@
     if(a===lastTarget)a=(a+1+Math.floor(Math.random()*(stations.length-1)))%stations.length;
     const b=(a+1+Math.floor(Math.random()*(stations.length-1)))%stations.length;
     lastTarget=a;dest=Math.random()<.5?0:1;paths=dest?[b,a]:[a,b];
-    progress=0;chosen=-1;locked=false;waiting=false;dwell=0;foil=0;nextHigh=0;highWas=false;stamped=false;stampTry=-Infinity;
+    progress=0;chosen=-1;locked=false;waiting=false;dwell=0;riders=0;door=-1;openUntil=0;lastDoor=-Infinity;releaseWait=0;driveReserve=0;
     message(automatic?'Tự lái đang đọc vé…':'Chọn ga trùng với vé. Có thể đổi trước ngã rẽ.');drawHUD();
   }
   function choose(i){
@@ -58,26 +69,20 @@
   function dispatch(i){
     if(!active||automatic||paused||music||dwell>0)return;
     if(!locked){choose(i);return;}
-    if(i!==chosen||chosen!==dest||stamped)return;
-    const now=performance.now();
-    if(now-stampTry<320)return;
-    stampTry=now;
-    if(live&&now-beatAt>=0&&now-beatAt<=250){
-      stamped=true;message('Đóng dấu đúng nhịp! +4 khi đến ga.');drawHUD();
-    }else message(live?'Chờ viền vé sáng theo tiếng trầm rồi bấm.':'Chưa có phổ âm. Đúng ga vẫn nhận đủ điểm.');
+    if(chosen===dest&&riders<3)board(i);
   }
   function arrive(){
     progress=1;dwell=1.75;
     if(chosen===dest){
       combo++;delivered++;
-      const bonus=foil>=.998?5:0, points=10+Math.min(5,combo-1)+bonus+(stamped?4:0);score+=points;
+      const bonus=riders===3?5:0, points=10+Math.min(5,combo-1)+3*riders+bonus;score+=points;
       if(score>record){record=score;try{localStorage.setItem('fjord.city.line.best.v1',String(record));}catch{}}
-      message(delivered%CLEAR===0?'Mở tuyến '+district()[0]+' · +'+points+' điểm':'Đúng ga! +'+points+' điểm'+(bonus?' · Vé ánh kim':'')+(combo>1?' · Chuỗi '+combo:''));
+      message(delivered%CLEAR===0?'Mở tuyến '+district()[0]+' · +'+points+' điểm':'Đúng ga! +'+points+' điểm'+(riders?' · '+riders+' khách':'')+(bonus?' · Tốc hành':'')+(combo>1?' · Chuỗi '+combo:''));
     }else{combo=0;message('Lỡ ga '+ticket().name+'. Vé tiếp theo ở phía trước.');}
     drawHUD();
   }
   function showMusic(on){
-    music=on;document.body.classList.remove('cinema');document.body.classList.toggle('city-player',on);
+    music=on;clearSignal();if(active)drawHUD();document.body.classList.remove('cinema');document.body.classList.toggle('city-player',on);
     $('deck').hidden=!on;$('cityMusic').setAttribute('aria-expanded',String(on));$('cityMusic').textContent=on?'Về tuyến':'Nhạc';
     measure();
   }
@@ -90,7 +95,7 @@
   // Shared player hide normally enters cinema. Keep the dispatch controls accessible.
   $('hide').addEventListener('click',()=>showMusic(false));
   $('ctAuto').onclick=()=>{automatic=!automatic;if(automatic&&!locked)choose(dest);drawHUD();};
-  $('ctPause').onclick=()=>{paused=!paused;drawHUD();message(paused?'Đã dừng tàu.':locked?'Tàu đang vào ga.':'Chọn hướng trên vé.');};
+  $('ctPause').onclick=()=>{paused=!paused;clearSignal();drawHUD();message(paused?'Đã dừng tàu.':locked?'Tàu đang vào ga.':'Chọn hướng trên vé.');};
   btns.forEach((b,i)=>b.onclick=()=>dispatch(i));
   canvas.addEventListener('pointerup',e=>{
     if(!active)return;if(music){showMusic(false);return;}
@@ -100,37 +105,55 @@
     if(!active||music||automatic||e.repeat||document.querySelector('dialog[open]')||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
     if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();dispatch(Number(e.key==='ArrowRight'));}
   });
-  // The shared BPM fallback returns {beat,pulse} only. Never turn it into fake FFT bands.
+  // The FFT bridge returns nothing when unavailable. Raw BPM timers never open doors.
   function listen(dt){
-    const s=window.rhythm?.sample()||{};
-    const measured=Number.isFinite(s.bass)&&Number.isFinite(s.mid)&&Number.isFinite(s.high);
-    targetBand[0]=measured?clamp(s.bass):0;targetBand[1]=measured?clamp(s.mid):0;targetBand[2]=measured?clamp(s.high):0;
-    live=measured&&Math.max(...targetBand)>.008;
-    for(let i=0;i<3;i++)band[i]=lerp(band[i],targetBand[i],1-Math.exp(-dt*(targetBand[i]>band[i]?19:5.5)));
+    audio.read(dt);
+    const prev=live;live=audio.live;
     peak=Math.max(0,peak-dt*2.6);shock=Math.max(0,shock-dt*1.7);
-    if(live&&s.beat){peak=1;shock=1;beatAt=performance.now();}
-    const ready=live&&locked&&dwell<=0&&chosen===dest&&!stamped&&!automatic&&!paused&&performance.now()-beatAt<=250;
-    $('cityConsole').classList.toggle('ct-stamp-ready',ready);
-    if(clock-lastHUD>.18){lastHUD=clock;const label=live?'FFT · Ba dải đang phát':'Không có phổ · Tàu chạy đều';
-      if($('ctSignal').textContent!==label){$('ctSignal').textContent=label;$('ctSignal').dataset.live=String(live);}}
+    if(!paused&&!music&&live&&audio.hits[0]){
+      const gap=clock-lastKick;if(gap>=.32&&gap<=1.6)beatSpan=lerp(beatSpan,gap,.33);
+      lastKick=clock;peak=shock=1;
+      if(!waiting&&dwell<=0)driveReserve=Math.min(.11,driveReserve+.026+.023*band[0]);
+      if(locked&&chosen===dest&&dwell<=0&&riders<3&&clock-lastDoor>=.58){
+        // One real downbeat admits one passenger. The timbre at that moment selects the door;
+        // changing the song changes the actual sequence of inputs, not only their colour.
+        if(door<0||clock>openUntil){
+          const midWeight=band[1]+.13*audio.accents[1],highWeight=band[2]+.13*audio.accents[2];
+          door=highWeight>midWeight*.89?1:0;
+          lastDoor=clock;openUntil=clock+clamp(beatSpan*.85,.48,.78);
+          if(automatic)board(door);
+          else{message((door?'✧ Cửa phải':'♫ Cửa trái')+' sáng · chạm để đón khách!');drawHUD();}
+        }
+      }
+    }
+    if(door>=0&&clock>openUntil){door=-1;drawHUD();}
+    if(prev!==live&&active)drawHUD();
+    if(clock-lastHUD>.18){lastHUD=clock;
+      const label=live?(locked&&chosen===dest?'Nhạc đang mở cửa · '+riders+'/3 khách':clock-lastKick<1.65?'Có phổ âm · Tàu theo nhịp':'Có phổ âm · Chờ tiếng trống'):'Không có phổ · Tuyến thường';
+      if($('ctSignal').textContent!==label){$('ctSignal').textContent=label;$('ctSignal').dataset.live=String(live);}
+    }
   }
   function step(dt){
     if(paused||music)return;
     if(dwell>0){dwell-=dt;if(dwell<=0)newTicket();return;}
     if(automatic&&!locked&&chosen!==dest&&progress>.19)choose(dest);
-    // Bass audibly accelerates the train, but every gate waits for a decision. Silence is playable.
-    const delta=(.125+.075*band[0]+.085*peak)*dt;
+    const extra=Math.min(driveReserve,dt*.135);driveReserve-=extra;
+    const delta=(live?.082:.13)*dt+extra+(riders===3?.10*dt:0);
     if(!locked&&progress+delta>=GATE){
-      if(chosen===-1){progress=GATE;if(!waiting){waiting=true;message('Tàu chờ ở ghi. Chọn ga ghi trên vé.');}return;}
-      locked=true;message(!automatic&&chosen===dest&&live?'Đã khóa ghi. Bấm vé khi viền sáng theo tiếng trầm.':'Đã khóa ghi · Đang vào '+stations[paths[chosen]].name);drawHUD();
+      if(chosen===-1){
+        progress=GATE;if(!waiting){waiting=true;message('Tàu chờ ở ghi. Chọn ga ghi trên vé.');}return;
+      }
+      // A pulsing track releases the switch on its next actual kick. A sparse/silent track
+      // coasts through instead of inventing a beat or indefinitely trapping the train.
+      if(live&&clock-lastKick<1.65&&!audio.hits[0]&&releaseWait<Math.min(1.5,beatSpan*1.8)){
+        if(!releaseWait)message('Đã đặt ghi · Chờ tiếng trống mở đường.');
+        releaseWait+=dt;progress=GATE;return;
+      }
+      locked=true;waiting=false;releaseWait=0;
+      message(chosen!==dest?'Đã khóa ghi · Đang vào '+stations[paths[chosen]].name:
+        live?'Qua ghi. Trống mở cửa; chạm bên sáng để đón khách.':'Đã qua ghi · Tàu chạy tuyến thường.');drawHUD();
     }
     progress+=delta;
-    // A high-band accent stamps the moving ticket; sustained high notes also fill it.
-    if(locked&&chosen===dest&&live){
-      const accented=targetBand[2]>.48;
-      if(accented&&!highWas&&clock>nextHigh){foil+=.32;nextHigh=clock+.23;}
-      highWas=accented;foil=clamp(foil+dt*Math.max(0,band[2]-.13)*1.25);
-    }else highWas=false;
     if(progress>=PARK)arrive();
   }
   function measure(){
@@ -234,8 +257,10 @@
     const short=H<530, left=clamp(W*.04,9,27), y=clamp(horizon+(near-horizon)*.67,horizon+18,H-45);
     const length=clamp(W*.12,27,80), tags=short?['T','M','C']:['TRẦM','TRUNG','CAO'];
     for(let i=0;i<3;i++){const by=y+i*13;ctx.fillStyle='#071922b8';ctx.fillRect(left,by,length,5);ctx.fillStyle=tones[i];ctx.fillRect(left,by,length*band[i],5);label(tags[i],left+length+5,by+5,8,'#c5d7d6','left');}
-    if(locked&&chosen===dest&&(foil>.03||live)){
-      const x=W-left-length;ctx.fillStyle='#101c2a';ctx.fillRect(x,y,length,5);ctx.fillStyle='#ffeabc';ctx.fillRect(x,y,length*foil,5);label(foil>.995?'VÉ ÁNH KIM':'NẠP VÉ',x+length,y-4,9,'#ffe9ba','right');
+    if(locked&&chosen===dest&&(riders||live)){
+      const x=W-left-length;
+      for(let i=0;i<3;i++){ctx.fillStyle=i<riders?'#ffdc98':'#57636b';ctx.fillRect(x+i*length/3,y,length/3-2,5);}
+      label(riders===3?'TỐC HÀNH':'HÀNH KHÁCH',x+length,y-4,9,'#ffe9ba','right');
     }
   }
   function render(dt){
@@ -248,6 +273,6 @@
     listen(dt);step(dt);render(dt);schedule();
   }
   function schedule(){if(!raf&&active&&!document.hidden)raf=requestAnimationFrame(frame);}
-  document.addEventListener('visibilitychange',()=>{lastFrame=0;if(document.hidden){cancelAnimationFrame(raf);raf=0;peak=shock=0;beatAt=-Infinity;band.fill(0);}else schedule();});
+  document.addEventListener('visibilitychange',()=>{lastFrame=0;if(document.hidden){cancelAnimationFrame(raf);raf=0;peak=shock=0;clearSignal();band.fill(0);if(active)drawHUD();}else schedule();});
   measure();
 })();

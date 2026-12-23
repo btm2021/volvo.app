@@ -90,6 +90,12 @@
     { color: 274, name: 'LÔI QUANG', origin: [63, 80] }
   ];
   let casts = [], notes = [0, 0, 0];
+  const callNames=['Phá giáp','Hộ thành','Liên xạ'];
+  let command,dominant=0,signalAge=9;
+  function resetCommand(){
+    return {fill:0,bank:0,armed:false,mark:null,markTime:0,orders:0,perfect:0,
+      shield:0,rapid:0,rupture:0,x:0,y:0,lastSpawn:2,calledAt:-9};
+  }
 
   function newRun() {
     const hp = 20 + meta.lv.wall * 4;
@@ -98,7 +104,7 @@
       owned: {}, built: 0, bosses: 0, phase: 'wave', timer: 0, spawn: 0, think: 0, keepCool: 0, offer: [], choice: 0,
       mods: { dmg: meta.lv.forge * .07, rate: 0, range: 0, archer: 0, cannon: 0, frost: 0, splash: 0, slow: 0, chain: 0, gold: 0, keep: 1, crit: 0, drum: 0, rain: 0, elite: 0, bank: 0 }
     };
-    shots = []; fx = []; casts = []; notes = [0, 0, 0]; beatAge = 9; beats = 0; resetShop();pause(false);
+    shots = []; fx = []; casts = []; notes = [0, 0, 0]; command=resetCommand();signalAge=9;beatAge = 9; beats = 0; resetShop();pause(false);
     $('battleTools').hidden=!live;
     if(mode==='siege')run.gold+=150;
     $('draft').hidden = $('camp').hidden = true;
@@ -113,7 +119,7 @@
     if(mode==='siege')run.queue=Array.from({length:3+w},(_,i)=>i%2?'runner':'grunt');
     if(boss)run.queue.push('boss');
     if(mode==='siege')run.queue.push(...Array(w).fill(w>=4?'brute':'runner'));
-    run.phase='wave';run.spawn=1;
+    run.phase='wave';run.spawn=1;command.lastSpawn=1;command.mark=null;
     banner(boss?'Đợt '+w+' · Trùm':'Đợt '+w);
   }
 
@@ -288,6 +294,7 @@
     if (f.hp <= 0) return;
     const m = run.mods;
     if (beatAge < .16) amount *= 1.2 + m.drum;
+    if(command.rupture>0 && Math.hypot(command.x-f.x,command.y-f.y)<=17)amount*=1.48;
     if (Math.random() < m.crit) amount *= 2.5;
     f.hp -= amount; f.flash = 1;
     if (f.hp <= 0) {
@@ -341,6 +348,10 @@
   }
   function onBeat() {
     beatAge = 0; beats++;
+    if(live){
+      if(command.bank===0){command.fill++;if(command.fill>=4){command.fill=0;command.bank=1}}
+      if(command.armed&&command.bank&&run.foes.some(f=>f.hp>0))issueOrder(false);
+    }
     ring(KEEP.x, KEEP.y, 18 + bass * 16, 40);
     if (run.mods.rain && beats % 12 === 0 && run.phase === 'wave') {
       for (const f of run.foes) { hurt(f, 30 * run.mods.rain * harmMul() * (1 + run.wave * .25)); fx.push({ bolt: [f.x - 3, f.y - 14, f.x, f.y], life: .25, max: .25, hue: 50 }); }
@@ -377,12 +388,53 @@
       }
     }
   }
+  // The player can bank one order. A tap on a downbeat is stronger; an early
+  // tap queues it for the next *observed* kick. There is no synthetic metronome.
+  function issueOrder(perfect){
+    if(!live||!command.bank||run.phase!=='wave'||paused||selected>=0||signalAge>.30)return false;
+    const front=run.foes.reduce((p,f)=>f.hp>0&&(!p||f.s>p.s)?f:p,null);
+    if(!front)return false; // keep the earned order for the next group
+    const center=command.mark&&command.markTime>0?command.mark:front;
+    const x=center.x,y=center.y,band=dominant;
+    command.bank=0;command.armed=false;command.orders++;command.calledAt=time;
+    command.x=x;command.y=y;
+    if(perfect){command.perfect++;run.gold+=2}
+    const strength=perfect?1.45:1;
+    if(band===0){
+      // Break armor in the marked sector; towers can exploit the breach for seconds.
+      command.rupture=3.1*strength;
+      for(const f of near(x,y,17)){hurt(f,(4+1.5*run.wave)*strength);f.s=Math.max(0,f.s-(f.type==='boss'?1.3:4.3)*strength)}
+    }else if(band===1){
+      // One finite ward can absorb leaks; frost keeps the marked group in range.
+      command.shield=Math.min(5,command.shield+(perfect?3:2));
+      for(const f of near(x,y,18)){f.slow=Math.max(f.slow,2.2*strength);f.drag=Math.max(f.drag,f.type==='boss'?.33:.59)}
+    }else{
+      command.rapid=2.8*strength;
+      for(const t of run.towers)if(t)t.cool=Math.max(0,t.cool-.5*strength);
+      for(const f of near(x,y,19).slice(0,4))fx.push({bolt:[KEEP.x,KEEP.y,f.x,f.y],hue:274,life:.25,max:.25});
+    }
+    ring(x,y,19,spells[band].color);burst(x,y,spells[band].color,16);
+    banner((perfect?'Đúng phách · ':'Hiệu lệnh · ')+callNames[band]);return true;
+  }
+  function callTap(){
+    if(!live||paused||selected>=0||run.phase!=='wave'||!command.bank||signalAge>.30)return;
+    // An arm can be cancelled by a second tap between beats.
+    if(beatAge<=.255 && issueOrder(true))return;
+    command.armed=!command.armed;
+  }
+  $('rallyCommand').onclick=callTap;
+  addEventListener('keydown',e=>{
+    if(e.code!=='Space'||e.repeat||!live||document.querySelector('dialog[open]')||e.target.closest?.('button,input,textarea,a,select'))return;
+    e.preventDefault();callTap();
+  });
   const motion = window.createBeatMotion();
   function listen(dt) {
     music.read(dt);
     [bass, mid, high] = music.levels;
     energy = .5 * bass + .35 * mid + .15 * high;
-    beatAge += dt;
+    beatAge += dt;signalAge=music.live?0:signalAge+dt;
+    const bands=[bass,mid*1.08,high*1.16],strong=bands.indexOf(Math.max(...bands));
+    if(music.live&&bands[strong]>bands[dominant]+.025)dominant=strong;
     motion.update(dt, bass, mid, high, music.hits[0]);
     if (motion.hit && run.phase === 'wave') onBeat();
     for (let i = 0; i < spells.length; i++) if (music.hits[i]) cast(i);
@@ -421,28 +473,52 @@
       return;
     }
 
+    command.rapid=Math.max(0,command.rapid-dt);command.rupture=Math.max(0,command.rupture-dt);
+    command.markTime=Math.max(0,command.markTime-dt);
+    command.lastSpawn+=dt;
+    if(signalAge>.8)command.armed=false;
+    // AI leaves the first fraction of the beat open to a manual command.
+    if(auto&&command.bank&&beatAge>.265&&beatAge<.40 && signalAge<.25)issueOrder(false);
     dt *= PACE * (mode==='siege'?1.15:1);
     run.think -= dt;
     if(run.think<=0){run.think=.5;if(auto||!live)spend();}
-    run.spawn -= dt * (.5 + .5 * motion.pace);
-    if (motion.hit && run.spawn < .12) run.spawn = 0;
-    if (run.spawn <= 0 && run.queue.length) {
-      const type = run.queue.shift(), k = FOES[type];
+    const interval=Math.max(.42,1.10-run.wave*.035);
+    run.spawn-=dt;
+    // The finite wave queue sets the budget. Bass decides when the gate opens;
+    // a sustained/quiet passage releases one unaccented unit rather than stalling.
+    const heard=signalAge<.48;
+    const onGate=heard&&motion.hit&&run.spawn<interval*.48&&command.lastSpawn>.33;
+    const fallback=run.spawn<=0&&(!heard||command.lastSpawn>1.15);
+    if((onGate||fallback)&&run.queue.length){
+      let take=0;
+      if(onGate){
+        const prefer=['brute','grunt','runner'][dominant];
+        // Vary only the next small group; don't move anyone across the boss.
+        for(let j=0;j<Math.min(3,run.queue.length);j++){
+          if(run.queue[j]==='boss')break;
+          if(run.queue[j]===prefer){take=j;break}
+        }
+        ring(PATH[0][0],PATH[0][1]+8,8,spells[dominant].color);
+      }
+      const type=run.queue.splice(take,1)[0],k=FOES[type];
+      command.lastSpawn=0;
       const hp = waveHp(run.wave) * k.hp * (type==='boss' && mode==='siege' ? 1.1+run.wave*.15 : 1);
       run.foes.push({ type, s: 0, hp, max: hp, slow: 0, drag: 0, flash: 0, x: PATH[0][0], y: PATH[0][1], wob: rand(0, TAU) });
-      run.spawn = Math.max(.42, 1.1 - run.wave * .035);
+      run.spawn=interval;
     }
     for (const f of run.foes) {
       f.slow -= dt; f.flash = Math.max(0, f.flash - dt * 8);
       f.s += FOES[f.type].speed * (f.slow > 0 ? 1 - f.drag : 1) * dt;
       const p = at(f.s); f.x = p.x; f.y = p.y;
       if (f.s >= LENGTH && f.hp > 0) {
-        f.hp = 0; run.hp -= FOES[f.type].harm;
+        f.hp = 0;const harm=FOES[f.type].harm,blocked=Math.min(command.shield,harm);
+        command.shield-=blocked;run.hp-=harm-blocked;
+        if(blocked)ring(KEEP.x,KEEP.y,12,181);
         burst(KEEP.x, KEEP.y, 10, 18);
       }
     }
     // Loud passages make every tower shoot faster.
-    const haste = (.6 + .4 * motion.pace) * (1 + .2 * energy);
+    const haste = (.6 + .4 * motion.pace) * (1 + .2 * energy) * (command.rapid>0?1.42:1);
     run.towers.forEach((t, i) => t && fire(t, i, dt, haste));
     run.keepCool -= dt;
     if (run.keepCool <= 0) {
@@ -667,6 +743,11 @@
     ctx.setLineDash([unit * 2, unit * 5]); ctx.lineDashOffset = -time * unit * 9;
     road(unit*.48, 'rgba(255,247,188,'+(.22+.62*mid)+')');
     ctx.setLineDash([]);
+    if(command.mark&&command.markTime>0){
+      const x=X(command.mark.x),y=Y(command.mark.y),r=unit*5;
+      ctx.save();ctx.strokeStyle='#ffe1a2';ctx.lineWidth=Math.max(1.5,unit*.36);
+      ctx.setLineDash([unit*1.8,unit*.9]);ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.stroke();ctx.restore();
+    }
     PADS.forEach(([x, y], i) => {
       if (run.towers[i]) return;
       circle(X(x),Y(y)+unit*.65,unit*3.9,'#152d33');
@@ -706,7 +787,13 @@
     if (!live || document.body.classList.contains('cinema')) return;
     ctx.textAlign='center';
     const hud='Đợt '+run.wave+(modes[mode].limit?'/'+modes[mode].limit:'')+'    ♥ '+run.hp+'/'+run.maxHp+'    ◆ '+run.gold;
-    if($('statusBar').textContent!==hud)$('statusBar').textContent=hud;
+    const status=hud+(command.shield?'  ◇ '+command.shield:'');
+    if($('statusBar').textContent!==status)$('statusBar').textContent=status;
+    const cmd=$('rallyCommand'),label=command.bank?(command.armed?'Đã hẹn ♪':callNames[dominant]):('Lệnh '+command.fill+'/4');
+    if(cmd.textContent!==label)cmd.textContent=label;
+    const available=command.bank>0 && signalAge<=.30 && run.phase==='wave' && !paused;
+    if(cmd.disabled===available)cmd.disabled=!available;
+    const hot=available&&beatAge<.255;if(cmd.dataset.open!==String(hot))cmd.dataset.open=String(hot);
     if (titleAge < 1.8 && run.phase === 'wave') {
       ctx.globalAlpha = clamp(Math.min(titleAge * 3, (1.8 - titleAge) * 2), 0, 1);
       ctx.font = '700 28px system-ui'; ctx.fillStyle = '#fff5e0';
@@ -732,6 +819,13 @@
       const rect=canvas.getBoundingClientRect();
       const pad=PADS.findIndex(([x,y])=>Math.hypot(X(x)-e.clientX+rect.left,Y(y)-e.clientY+rect.top)<=Math.max(21,unit*6));
       if(pad>=0){shop(pad);return;}
+      const px=e.clientX-rect.left,py=e.clientY-rect.top;
+      let closest=null,distance=Infinity;
+      for(let s=0;s<=LENGTH;s+=2){const p=at(s),d=Math.hypot(px-X(p.x),py-Y(p.y));if(d<distance){closest=p;distance=d}}
+      if(closest&&distance<=Math.max(17,unit*4.6)){
+        command.mark=closest;command.markTime=13;
+        ring(closest.x,closest.y,8,45);banner('Đã chọn điểm chặn');return;
+      }
     }
     document.body.classList.toggle('cinema');relayout();
   });
@@ -765,6 +859,6 @@
   // For tests: advance without drawing.
   window.thuThanh = {
     step,
-    stats: () => ({ wave: run.wave, hp: run.hp, phase: run.phase, gold: run.gold, towers: run.towers.filter(Boolean).length, foes: run.foes.length, resonance: notes.slice(), hasSpectrum: music.live, owned: run.owned, meta })
+    stats: () => ({ wave: run.wave, hp: run.hp, phase: run.phase, gold: run.gold, towers: run.towers.filter(Boolean).length, foes: run.foes.length, resonance: notes.slice(), hasSpectrum: music.live, orders:command.orders, perfect:command.perfect, shield:command.shield, owned: run.owned, meta })
   };
 })();

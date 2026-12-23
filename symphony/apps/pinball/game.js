@@ -9,6 +9,7 @@
   window.startChillMode = () => {
     document.body.classList.add('chill');
     $('deck').hidden = false;
+    $('flipperKeys').hidden = false;
     $('welcomeOverlay').style.display = 'none';
     bannerT = 0;
     // Leave the lower flippers visible once playback begins. A tap restores controls.
@@ -85,11 +86,18 @@
   const flippers = [1, -1].map(s => ({ s, x: s > 0 ? 110 : mx(110), y: 628, a: REST, av: 0, hold: 0, cool: 0, aim: .65, fumble: 0, near: false }));
   let time = 0, frameNo = 0, roundTime = 0, sinceServe = 0, queue = 0, queueT = 0, overT = 0, bannerT = 2.5;
   let score = 0, shown = 0, best = 0, mult = 1, reserve = 4, lanes = [0, 0, 0], laneFlash = 0, saver = [1, 1], beats = 0, sinceBeat = 9;
-  let bass = 0, mid = 0, high = 0, level = 0, energy = 0, slow = 0, loudT = 0, multiCool = 6, quiet = 0, kick = 0;
+  let bass = 0, mid = 0, high = 0, level = 0, energy = 0, slow = 0, loudT = 0, multiCool = 6, kick = 0;
   const history = new Array(48).fill(0);
   let histT = 0;
   const count = { rounds: 0, launches: 0, drains: 0, saves: 0, flips: 0, bumps: 0, targets: 0, banks: 0, holes: 0, multiballs: 0, rescues: 0, beatShots: 0 };
   const tally = (k, n = 1) => count[k] = cap(count[k] + n);
+  const keys=Array.from(document.querySelectorAll('[data-flip]')), marks=$('beatMark');
+  let noteAt=-Infinity, noteSide=-1, noteBand=0, noteUsed=true, earlyFlip=null, seals=0, jackpots=0, lastFeedback=-Infinity;
+  const called=f=>f.target && f.chargeUntil>performance.now();
+  function resetMusicShots(){
+    for(const f of flippers){ f.target=null; f.chargeUntil=0; f.lastTap=-Infinity; f.manualUntil=0; }
+    noteAt=-Infinity;noteSide=-1;noteUsed=true;earlyFlip=null;seals=0;lastFeedback=-Infinity;
+  }
 
   function loadTable(n) {
     tableNo = n % TABLES.length; table = TABLES[tableNo];
@@ -104,7 +112,7 @@
   function newRound() {
     balls = []; parts = []; texts = [];
     score = shown = 0; mult = 1; reserve = 4; roundTime = 0; overT = 0; queue = 0; bannerT = 2.5; multiCool = 8;
-    serve(1);
+    resetMusicShots();serve(1);
   }
   function serve(n) { queue = Math.min(3, queue + n); queueT = Math.max(queueT, .6); sinceServe = 0; }
   function launch() {
@@ -154,22 +162,35 @@
   const add = n => { score = cap(score + Math.round(n * mult)); };
 
   // ---------- music ----------
-  const motion = window.createBeatMotion();
+  const motion = window.createBeatMotion(), spectrum=window.createBandResonance();
   function listen(dt) {
-    // Read exactly once per frame: the beat flag is consumed by the read.
-    const s = window.rhythm?.sample() || {};
-    const pulse = s.pulse || 0;
-    const ease = (old, v) => old + (v - old) * Math.min(1, dt * (v > old ? 20 : 6));
-    bass = ease(bass, s.bass ?? pulse);
-    mid = ease(mid, s.mid ?? pulse * .7);
-    high = ease(high, s.high ?? pulse * pulse);
-    level = ease(level, s.level ?? pulse * .6);
-    energy += ((s.level ?? pulse * .6) - energy) * Math.min(1, dt * 1.8);
+    // The bands and the transient flags belong to the same measured frame.
+    spectrum.read(dt);
+    [bass,mid,high]=spectrum.levels;
+    level=.5*bass+.35*mid+.15*high;
+    energy += (level - energy) * Math.min(1, dt * 1.8);
     slow += (energy - slow) * Math.min(1, dt * .12);
-    quiet = level < .05 ? Math.min(60, quiet + dt) : 0;
     sinceBeat = Math.min(9, sinceBeat + dt);
-    motion.update(dt, s.bass ?? bass, s.mid ?? mid, s.high ?? high, s.beat);
-    if (motion.hit) onBeat();
+    const t=performance.now();
+    motion.update(dt,bass,mid,high,spectrum.hits.some(Boolean));
+    if (!spectrum.live) { noteSide=-1;noteUsed=true; }
+    if (motion.hit) {
+      const active=spectrum.hits.map((hit,i)=>hit?spectrum.levels[i]:-1);
+      noteBand=active.indexOf(Math.max(...active));
+      // Low accents cue the left flipper, highs the right. Mids take either.
+      noteSide=noteBand===1?2:noteBand===0?0:1;noteAt=t;noteUsed=false;
+      if (earlyFlip && t-earlyFlip.at<=120 && (noteSide===2 || noteSide===earlyFlip.side)) { arm(earlyFlip.side,t);earlyFlip=null; }
+      onBeat();
+    }
+    if(earlyFlip && t-earlyFlip.at>120) earlyFlip=null;
+    for(let i=0;i<keys.length;i++){
+      keys[i].classList.toggle('lit',!noteUsed && t-noteAt<=175 && (i===noteSide || noteSide===2));
+      keys[i].classList.toggle('armed',!!called(flippers[i]));
+    }
+    if(t-lastFeedback>1100){
+      const label=(spectrum.live && t-noteAt<1600?'Ụ sáng':'Chơi tự do')+' · '+seals+'/3';
+      if(marks.textContent!==label) marks.textContent=label;
+    }
     loudT = energy > .58 || (energy > .35 && energy > slow * 1.3) ? Math.min(10, loudT + dt) : Math.max(0, loudT - dt);
     multiCool = Math.max(0, multiCool - dt);
     if (loudT > 1.2 && !multiCool && !overT && balls.length + queue === 1) multiball();
@@ -205,6 +226,34 @@
     tally('multiballs');
     say('ĐA BI!', MID, 320, table.hues[2]);
   }
+
+  function arm(i,t){
+    if(noteUsed) return;
+    const matching=bumpers.filter(k=>k.band===noteBand);
+    const bank=matching.length?matching:bumpers;
+    if(!bank.length) return;
+    noteUsed=true; const f=flippers[i];
+    f.target=bank[(beats+seals)%bank.length];f.chargeUntil=t+4200;
+    marks.textContent=(i?'Phải':'Trái')+' · đã ngắm ụ';lastFeedback=t;
+  }
+  function flip(side){
+    if(document.hidden || !document.body.classList.contains('chill') || overT || $('sheet')?.open) return;
+    const f=flippers[side],t=performance.now(); if(t-f.lastTap<130) return;
+    f.lastTap=t;f.manualUntil=t+250;f.fumble=0;
+    // Manual strokes always operate the table, even with no audio. Returning
+    // the blade to rest between arms still matters; no teleporting the ball.
+    if(!f.hold && !f.cool){f.hold=.16;tally('flips');}
+    if(!noteUsed && t-noteAt<175 && (side===noteSide || noteSide===2)){arm(side,t);earlyFlip=null;}
+    else earlyFlip={at:t,side};
+  }
+  keys.forEach((key,i)=>{
+    key.onpointerdown=e=>{if(e.button===0)flip(i)};
+    key.onclick=e=>{if(e.detail===0)flip(i)};
+  });
+  addEventListener('keydown',e=>{
+    if(e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.('input,textarea,select,dialog,aside'))return;
+    if(e.code==='KeyZ')flip(0);else if(e.code==='KeyM')flip(1);
+  });
 
   // ---------- physics ----------
   // Closest point on a segment, as a fraction from its start.
@@ -251,6 +300,16 @@
     const vn = b.vx * nx + b.vy * ny, out = 330 + 230 * [bass, mid, high][k.band] + (k.band === motion.band ? 145 * motion.pulse : 0);
     if (vn < out) { b.vx += (out - vn) * nx; b.vy += (out - vn) * ny; }
     if (k.hit < .8) { tally('bumps'); add(100); spray(k.x + nx * k.r, k.y + ny * k.r, table.hues[k.band], 7); }
+    if(b.calledTarget===k && b.targetUntil>time){
+      b.calledTarget=null;seals++;tally('beatShots');add(600);
+      lastFeedback=performance.now();
+      if(seals===3){
+        seals=0;jackpots++;saver=[1,1];add(3000);
+        // If multiple balls are already live, don't spawn past the table cap.
+        if(balls.length+queue===1)multiball();
+        marks.textContent='Jackpot!';say('JACKPOT +3.000',k.x,k.y-32,48);
+      } else {marks.textContent='Trúng ụ · '+seals+'/3';say('TRÚNG Ụ +600',k.x,k.y-32,table.hues[k.band]);}
+    }
     k.hit = 1; b.kicks = 0;
   }
   function hitFlipper(b, f) {
@@ -269,6 +328,13 @@
     if (f.av < -5) {
       b.kicks = 0;
       spray(b.x, b.y + R, 172, 6, .7);
+      if(called(f)){
+        const target=f.target;f.target=null;
+        const dx=target.x-b.x,dy=target.y-b.y, flight=clamp(Math.hypot(dx,dy)/1120,.22,.52);
+        b.vx=dx/flight; b.vy=(dy-.5*G*flight*flight)/flight;
+        b.calledTarget=target;b.targetUntil=time+1.55;
+        spray(b.x,b.y,table.hues[target.band],10,1.2);
+      }
       if (sinceBeat < .12) { tally('beatShots'); add(250); say('ĐÚNG NHỊP', b.x, b.y - 24, 172); sinceBeat = 9; }
     }
   }
@@ -288,7 +354,7 @@
     // Now and then it reacts late, so that balls do get away.
     if (near && !f.near && Math.random() < .07) f.fumble = .45;
     f.near = near;
-    if (fire && !f.cool && !f.fumble && !f.hold) {
+    if (fire && !f.cool && !f.fumble && !f.hold && performance.now()>=f.manualUntil) {
       f.hold = .2; tally('flips');
       f.aim = rand(.45, .93);
     }
@@ -633,8 +699,7 @@ function steel(c,x,y,r){
     for (let j = 0; j < 3; j++) for (let i = -5; i <= 5; i++) {
       const rad = 152 + j * 22, a = -Math.PI / 2 + i * .105;
       const x = MID + Math.cos(a) * rad, y = 645 + Math.sin(a) * rad;
-      let on = clamp(values[j] * 7 - Math.abs(i) + .4, 0, 1);
-      if (quiet > 2) on = Math.max(0, Math.sin(time * 2.4 - Math.abs(i) * .7 - j)) * .6;
+      const on = clamp(values[j] * 7 - Math.abs(i), 0, 1);
       ctx.fillStyle = `hsl(${table.hues[j]},85%,${22 + on * 48}%)`;
       ctx.globalAlpha = .45 + on * .55;
       disc(ctx, x, y, 3.6 + on * 1.2);
@@ -703,6 +768,10 @@ function steel(c,x,y,r){
       light(ctx, hue, k.x, k.y, k.r * (3.4 + v * 2), k.r * (3.4 + v * 2), .18 + v * .55 + k.hit * .45);
       ctx.globalCompositeOperation = 'source-over';
       enamel(ctx,k.x,k.y,r,hue,v,k.hit);
+      if(flippers.some(f=>f.target===k && called(f)) || balls.some(b=>b.calledTarget===k && b.targetUntil>time)){
+        ctx.strokeStyle='#fff5c2';ctx.lineWidth=2.5;ring(ctx,k.x,k.y,r+7);
+        for(let j=0;j<4;j++){const a=j*Math.PI/2;line(ctx,k.x+Math.cos(a)*(r+4),k.y+Math.sin(a)*(r+4),k.x+Math.cos(a)*(r+10),k.y+Math.sin(a)*(r+10));}
+      }
     }
     if (kick > 0) {
       ctx.lineWidth = 2;
@@ -836,7 +905,7 @@ function steel(c,x,y,r){
   window.beatGame = {
     step,
     stats: () => ({
-      table: table.name, score, best, mult, reserve, roundTime: Math.round(roundTime), ...count,
+      table: table.name, score, best, mult, reserve, seals, jackpots, roundTime: Math.round(roundTime), ...count,
       balls: balls.length, queue, parts: parts.length, texts: texts.length,
       out: balls.some(b => !(b.x >= 0 && b.x <= W && b.y >= 0 && b.y <= H + 3 * R))
     })

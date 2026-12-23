@@ -1,13 +1,13 @@
 beatFeel.app({
   title:'Symphony Evolution · Fjord',
-  css:['game.css?v=5'],
+  css:['game.css?v=5','apps/symphony/flight.css?v=1'],
   html:`
-<canvas id="gameCanvas"></canvas>
-<header><a href="../" aria-label="Kho ứng dụng">‹</a><strong>Symphony</strong><button id="expand" aria-label="Toàn màn hình">⛶</button></header>
+<canvas id="gameCanvas" tabindex="0" aria-label="Đường bay ba làn; khi lái tay, chạm một làn hoặc dùng phím 1, 2, 3."></canvas>
+<header><a href="../" aria-label="Kho ứng dụng">‹</a><strong>Symphony</strong><button id="flightMode" hidden aria-pressed="false" aria-label="Chuyển từ tự lái sang chọn làn">Tự lái</button><button id="expand" aria-label="Toàn màn hình">⛶</button></header>
 <section id="welcomeOverlay"><div class="hero">
 <div class="eyebrow">Fjord &nbsp; / &nbsp; Arcade &nbsp; 01</div>
 <h1>Symphony<span>Evolution</span></h1>
-<p>Tàu tự lái và nâng cấp theo bản nhạc đang phát. Chạm vào trận đấu để ẩn hoặc hiện điều khiển.</p>
+<p>Đón nốt trên ba đường bay: trầm hồi khiên, trung khóa mục tiêu, cao hút chiến lợi phẩm. Đón liên tiếp bốn nốt để bắn tia cộng hưởng. Tự lái hoặc chạm chọn làn.</p>
 <button id="startChill" class="primary">▶ &nbsp; Vào trận</button>
 <details ${beatFeel.nativeMusic?'hidden':''}><summary>Chơi với nhạc nền hoặc tệp riêng</summary>
 <div class="row"><select id="intensitySelect" aria-label="Nhạc nền"><option value="chill">Midnight Drift · 92</option><option value="synth" selected>Neon Horizon · 118</option><option value="electro">Hyper Pulse · 132</option></select>
@@ -30,5 +30,5 @@ beatFeel.app({
 <section id="dropOverlay" class="modal opacity-0">Thả nhạc tại đây</section><div id="toast" class="opacity-0"></div>
 <section id="deck" hidden></section>
 `,
-  scripts:['../music/ui.js?v=4','../music/rhythm.js?v=8','../music/android-output.js?v=4','../deck.js?v=2','beat-motion.js?v=1','apps/symphony/game.js?v=12','../music/player.js?v=9']
+  scripts:['../music/ui.js?v=4','../music/rhythm.js?v=8','../music/android-output.js?v=4','../deck.js?v=2','beat-motion.js?v=1','apps/symphony/flight-score.js?v=1','apps/symphony/game.js?v=13','../music/player.js?v=9']
 });

@@ -9,6 +9,7 @@
   window.startChillMode = () => {
     document.body.classList.add('chill');
     $('deck').hidden = false;
+    $('strikePads').hidden = false;
     $('welcomeOverlay').style.display = 'none';
     relayout();
   };
@@ -38,6 +39,11 @@
   let balls = [], paddle = { x: 160, w: 80, aim: 0 }, sparks = [], stars = [];
   let time = 0, levelTime = 0, sinceHit = 0, clearTimer = 0, splitCooldown = 8, loud = 0;
   let energy = 0, bass = 0, mid = 0, high = 0, wave = 9, shield = 0, frameNo = 0;
+  const pads = Array.from(document.querySelectorAll('[data-strike]')), hint = $('strikeHint');
+  const laneHue = [25, 165, 278], laneNames = ['Trầm','Trung','Cao'];
+  let noteBand = -1, noteAt = -Infinity, consumed = true, pending = null;
+  let lastTap = -Infinity, lastWin = -Infinity, chain = 0, noteNo = 0, lastWonNote = -2;
+  let beams = [], manualHits = 0;
 
   // ---------- layout ----------
   function area() {
@@ -83,6 +89,7 @@
       if (shape(u, v, c, r)) bricks.push({ c, r, hp: level && r % 4 === 0 ? 2 : 1, hit: 0, born: time + (ROWS - r) * .05 + c * .015 });
     }
     left = bricks.length;
+    beams = []; pending = null; noteBand = -1; consumed = true; chain = 0; lastWonNote = -2;
     levelTime = sinceHit = 0;
     paddle.w = field.w * .2;
     paddle.x = field.w / 2;
@@ -95,22 +102,32 @@
   }
 
   // ---------- music ----------
-  const motion = window.createBeatMotion();
+  const motion = window.createBeatMotion(), spectrum = window.createBandResonance();
   function listen(dt) {
-    // Read exactly once per frame: the beat flag is consumed by the read.
-    const s = window.rhythm?.sample() || {};
-    const pulse = s.pulse || 0;
-    const ease = (old, v) => old + (v - old) * Math.min(1, dt * (v > old ? 18 : 6));
-    bass = ease(bass, s.bass ?? pulse);
-    mid = ease(mid, s.mid ?? pulse * .7);
-    high = ease(high, s.high ?? pulse * pulse);
-    energy += ((s.level ?? pulse) - energy) * Math.min(1, dt * 1.6);
-    motion.update(dt, s.bass ?? bass, s.mid ?? mid, s.high ?? high, s.beat);
+    // One FFT read shared by collisions, prompts, score and drawing. No BPM fallback.
+    spectrum.read(dt);
+    const t=performance.now(), hasFFT=spectrum.live;
+    [bass,mid,high]=spectrum.levels;
+    if (!hasFFT) { consumed=true; noteBand=-1; }
+    energy += ((.5*bass+.35*mid+.15*high) - energy) * Math.min(1, dt*1.6);
+    motion.update(dt,bass,mid,high,spectrum.hits.some(Boolean));
     if (motion.hit) { wave = 0;
+      const active=spectrum.hits.map((hit,i)=>hit ? spectrum.levels[i] : -1);
+      const band=active.indexOf(Math.max(...active));
+      // Keep the prompt playable after the last brick in one lane is gone.
+      const playable = [band,(band+1)%3,(band+2)%3].find(lane => targetIn(lane) || (pending && pending.lane===lane && t-pending.at<=120));
+      noteBand = playable ?? -1; noteAt = t; noteNo++; consumed = false;
+      if (pending && t-pending.at <= 120 && pending.lane === noteBand) { onTime(pending,t); pending=null; }
       for (const b of balls) {
         b.charge = true;
         spray(b.x, b.y, [22,164,280][motion.band], 5, .7);
       } }
+    if (pending && t-pending.at > 120) pending = null;
+    for (let i=0;i<pads.length;i++) pads[i].classList.toggle('lit', i===noteBand && t-noteAt<=170 && !consumed);
+    if (t-lastTap > 1250 && t-lastWin > 1250) {
+      const line = hasFFT && t-noteAt<1550 ? 'Gõ ô sáng đúng phách' : 'Chơi tự do · chọn làn để bắn';
+      if (hint.textContent!==line) hint.textContent=line;
+    }
     loud = energy > .5 ? loud + dt : 0;
     splitCooldown -= dt;
     if (loud > 1.2 && splitCooldown <= 0 && balls.length === 1 && !clearTimer) split();
@@ -169,6 +186,47 @@
     score += 10;
     if (!k.hp) left--;
   }
+  // Lanes fire at the lowest remaining brick nearest the lane's centre.
+  function targetIn(lane) {
+    const centre=(lane+.5)*cols/3-.5; let target=null;
+    for (const k of bricks) if (k.hp && k.born<=time && Math.floor(k.c*3/cols)===lane &&
+      (!target || k.r>target.r || (k.r===target.r && Math.abs(k.c-centre)<Math.abs(target.c-centre)))) target=k;
+    return target;
+  }
+  function trace(k, lane, accent) {
+    const q=brickRect(k);
+    if(beams.length>=8) beams.shift();
+    beams.push({u:(q.x+q.w/2)/field.w,v:(q.y+q.h/2)/field.h,lane,accent,born:time});
+  }
+  function onTime(tap,t) {
+    if(consumed || !tap) return;
+    consumed=true; manualHits++;
+    chain=lastWonNote===noteNo-1 && t-lastWin<1550 ? Math.min(chain+1,4) : 1; lastWonNote=noteNo; lastWin=t;
+    const more=bricks.filter(k=>k.hp && k.born<=time && k.c===tap.target.c && k.r<=tap.target.r)
+      .sort((a,b)=>b.r-a.r).slice(0,chain+1);
+    for(const k of more) smash(k,brickRect(k));
+    trace(more[more.length-1] || tap.target,tap.lane,true);
+    score+=40*chain;
+    hint.textContent='Đúng nhịp · xuyên cột ×'+chain;
+  }
+  function strike(lane) {
+    if (!document.body.classList.contains('chill') || document.hidden || clearTimer || $('sheet')?.open) return;
+    const t=performance.now(); if(t-lastTap<145) return;
+    const target=targetIn(lane);
+    if (!target) { lastTap=t; hint.textContent=laneNames[lane]+' · đã hết gạch'; return; }
+    lastTap=t; const tap={at:t,lane,target};
+    smash(target,brickRect(target)); trace(target,lane,false);
+    if(!consumed && noteBand===lane && t-noteAt<=170) { onTime(tap,t); pending=null; }
+    else { pending=tap; hint.textContent=laneNames[lane]+' · phá một viên'; }
+  }
+  pads.forEach((pad,lane)=>{
+    pad.onpointerdown=e=>{if(e.button===0) strike(lane)};
+    pad.onclick=e=>{if(e.detail===0) strike(lane)};
+  });
+  addEventListener('keydown',e=>{
+    if(e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.('input,textarea,select,dialog,aside')) return;
+    const lane=['KeyA','KeyS','KeyD'].indexOf(e.code); if(lane>=0) strike(lane);
+  });
   function collide(b) {
     const r = ballR();
     for (const k of bricks) {
@@ -318,6 +376,11 @@
 
     ctx.globalCompositeOperation = 'lighter';
     const r = ballR(), py = paddleY();
+    beams=beams.filter(f=>time-f.born<.22);
+    for(const f of beams){const alpha=1-(time-f.born)/.22;
+      ctx.lineWidth=f.accent?4:2; ctx.strokeStyle=`hsla(${laneHue[f.lane]},95%,75%,${alpha*.85})`;
+      ctx.beginPath();ctx.moveTo(paddle.x,py);ctx.lineTo(f.u*field.w,f.v*field.h);ctx.stroke();
+    }
     for (const b of balls) {
       for (let i = 0; i < b.trail.length; i += 2) {
         const f = (i + 2) / b.trail.length;
@@ -372,6 +435,6 @@
   // For tests: advance without drawing.
   window.gachNhip = {
     step,
-    stats: () => ({ level, score, left, balls: balls.length, sinceHit, field, out: balls.some(b => !(b.x >= -1 && b.x <= field.w + 1 && b.y >= -1 && b.y <= field.h + 1)) })
+    stats: () => ({ level, score, left, manualHits, chain, balls: balls.length, sinceHit, field, out: balls.some(b => !(b.x >= -1 && b.x <= field.w + 1 && b.y >= -1 && b.y <= field.h + 1)) })
   };
 })();

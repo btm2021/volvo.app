@@ -10,14 +10,41 @@
     document.body.classList.add('chill');
     $('deck').hidden = false;
     $('welcomeOverlay').style.display = 'none';
-    refit = true;
-    relayout();
+    refit = true;score = combo = 0;armedUntil = -1;usedHit = -1;
+    $('snakeAccent').hidden = false;
+    relayout();build();
   };
-  canvas.addEventListener('click', () => {
-    if (document.body.classList.contains('chill')) document.body.classList.toggle('cinema');
-    relayout();
+  let pointer=null, ignoreClick=false;
+  canvas.addEventListener('pointerdown',e=>{pointer=[e.clientX,e.clientY];ignoreClick=false});
+  canvas.addEventListener('pointercancel',()=>{pointer=null});
+  canvas.addEventListener('pointerup',e=>{
+    if(!pointer||!document.body.classList.contains('chill'))return;
+    const dx=e.clientX-pointer[0],dy=e.clientY-pointer[1];pointer=null;
+    if(Math.max(Math.abs(dx),Math.abs(dy))<20)return;
+    manualTurn(Math.abs(dx)>Math.abs(dy)?(dx<0?0:1):(dy<0?2:3));ignoreClick=true;
   });
-
+  canvas.addEventListener('click',e=>{
+    if(ignoreClick){ignoreClick=false;return}
+    if(!document.body.classList.contains('chill'))return;
+    if(!document.body.classList.contains('cinema')){
+      const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+      const nearest=orbs.map(o=>[o,Math.hypot(cx(o.c)-x,cy(o.c)-y)])
+        .sort((a,b)=>a[1]-b[1])[0];
+      if(nearest&&nearest[1]<Math.max(23,Math.min(board.cw,board.ch)*.82)){
+        marked = nearest[0];markUntil=time+8;
+        blurb='Đã chọn nốt';blurbUntil=time+.9;return;
+      }
+    }
+    document.body.classList.toggle('cinema');relayout();
+  });
+  const keys={ArrowLeft:0,ArrowRight:1,ArrowUp:2,ArrowDown:3};
+  addEventListener('keydown',e=>{
+    if(!document.body.classList.contains('chill')||document.querySelector('dialog[open]')||
+       e.target.closest?.('input,textarea,button,a,select')||e.repeat)return;
+    if(keys[e.key]!=null){e.preventDefault();manualTurn(keys[e.key])}
+    else if(e.code==='Space'){e.preventDefault();catchBeat()}
+  });
+  $('snakeAccent').onclick=catchBeat;
   // ---------- state ----------
   const rand = (a, b) => a + Math.random() * (b - a);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -38,6 +65,10 @@
   let sparks = [], rings = [], tiles = [], waves = [], stars = [];
   let time = 0, levelTime = 0, acc = 0, ending = 0, endText = '', spawnWait = 0, refit = false;
   let energy = 0, bass = 0, mid = 0, high = 0, kick = 0, frameNo = 0;
+  const noteHues=[42,167,316],noteNames=['Trầm','Trung','Cao'];
+  let score=0,combo=0,hitNumber=0,usedHit=-1,armedUntil=-1,armedBeat=-1;
+  let marked=null,markUntil=0,steer=-1,steerUntil=0,blurb='',blurbUntil=0,hasFFT=false;
+  let dominant=-1,rawLast=[0,0,0],voiceCool=[0,0,0],noteCursor=0;
   const layer = document.createElement('canvas');
   const palette = () => PALETTES[level % PALETTES.length];
 
@@ -169,7 +200,7 @@
     place();
     snake = startSnake();
     lastTail = snake[snake.length - 1];
-    target = -1; remaining = due = 0;
+    target = -1; remaining = due = 0;marked=null;steer=-1;armedUntil=-1;
     grow = 0; orbs = []; eaten = 0; hunger = 0; acc = 0; levelTime = 0; ending = 0; spawnWait = 0;
     sparks = []; rings = []; tiles = []; waves = [];
     for (let i = 0; i < 3; i++) spawn();
@@ -181,11 +212,25 @@
   }
 
   // ---------- orbs ----------
-  function spawn() {
-    if (orbs.length >= ORB_MAX) return;
+  function spawn(band=-1, nearby=false) {
+    // When the board is full the next musical attack retunes one existing note.
+    if (orbs.length >= ORB_MAX) {
+      if(band>=0){
+        const o=orbs[(noteCursor++)%orbs.length];
+        o.band=band;o.hue=noteHues[band];o.size=band===0?1.12:1;o.lit=time+.65;
+      }
+      return;
+    }
     const taken = new Set(snake);
     const ok = i => !wall[i] && !orbAt[i] && !taken.has(i);
     let c = -1;
+    if(nearby && snake.length){
+      const hx=snake[0]%W,hy=snake[0]/W|0;
+      for(let n=0;n<9;n++){
+        const x=hx+Math.round(rand(-4,4)),y=hy+Math.round(rand(-4,4));
+        if(x>=0&&x<W&&y>=0&&y<H&&Math.abs(x-hx)+Math.abs(y-hy)>=2&&ok(y*W+x)){c=y*W+x;break}
+      }
+    }
     for (let t = 0; t < 30 && c < 0; t++) {
       const i = Math.floor(Math.random() * cells);
       if (ok(i)) c = i;
@@ -193,8 +238,7 @@
     for (let i = 0, from = Math.floor(Math.random() * cells); i < cells && c < 0; i++)
       if (ok((from + i) % cells)) c = (from + i) % cells;
     if (c < 0) return;
-    const loudBass = bass >= high;
-    orbs.push({ c, born: time, hue: palette().orbs[loudBass ? 0 : 1], size: loudBass ? 1.15 : .9 });
+    orbs.push({c,born:time,band,lit:band<0?-1:time+.65,hue:band<0?palette().orbs[0]:noteHues[band],size:band===0?1.12:1});
     orbAt[c] = 1;
     if (rings.length < 12) rings.push({ c, t: 0, hue: orbs[orbs.length - 1].hue });
     spawnWait = .4;
@@ -231,11 +275,20 @@
     }
     return { body, g };
   }
+  function manualTurn(k){
+    if(ending)return;steer=k;steerUntil=time+1.15;marked=null;due=0;
+  }
   function choose() {
     const head = snake[0];
     block(snake, grow);
+    if(steer>=0 && time<steerUntil){
+      const c=nb[head*4+steer];
+      if(c>=0 && freeAt[c]<=1){target=-1;due=remaining=0;return c}
+      steer=-1; // assist takes over rather than steering the player into a wall
+    }
+    if(marked&&time>markUntil)marked=null;
     flood(head);
-    const paths = orbs.filter(o => dist[o.c] > 0).sort((a, b) => dist[a.c] - dist[b.c]).map(o => {
+    const paths = orbs.filter(o => dist[o.c] > 0).sort((a,b) => (marked===b)-(marked===a) || (dist[a.c]-(hasFFT&&a.band===dominant?3:0))-(dist[b.c]-(hasFFT&&b.band===dominant?3:0))).map(o => {
       const path = [];
       for (let c = o.c; c !== head; c = prev[c]) path.push(c);
       return path.reverse();
@@ -301,7 +354,7 @@
   }
   function drive(dt) {
     const now = performance.now() / 1000;
-    const locked = period && now - lastHit < period * 2.2;
+    const locked = hasFFT && period && now - lastHit < period * 2.2;
     // Deep sustained notes add weight, not a false high tempo.
     const depth = Math.max(0, bass - high);
     const pace = locked ? 4.6 / period : 3.6 + 4 * energy + 3 * high;
@@ -321,22 +374,45 @@
     ripplePhase += dt * (speed + 6 * high);
     return dt * speed;
   }
+  function catchBeat(){
+    if(!document.body.classList.contains('chill')||ending)return;
+    const now=performance.now()/1000;
+    if(hasFFT && now-lastHit<=.265 && hitNumber!==usedHit){
+      usedHit=hitNumber;armedBeat=hitNumber;armedUntil=time+2.6;
+      blurb='Đã giữ phách · săn nốt!';blurbUntil=time+1.1;
+      rings.push({c:snake[0],t:0,hue:42,radius:2.8});
+    }else{blurb=hasFFT?'Chạm khi nghe tiếng trống':'Chơi tự do · chưa có phổ âm';blurbUntil=time+1}
+  }
   function listen(dt) {
-    // Read exactly once per frame: the beat flag is consumed by the read.
-    const s = window.rhythm?.sample() || {};
-    const pulse = s.pulse || 0;
-    const ease = (old, v) => old + (v - old) * Math.min(1, dt * (v > old ? 18 : 6));
-    bass = ease(bass, s.bass ?? pulse);
-    mid = ease(mid, s.mid ?? pulse * .7);
-    high = ease(high, s.high ?? pulse * pulse);
-    energy += (clamp(s.level ?? pulse, 0, 1) - energy) * Math.min(1, dt * 1.6);
-    kick = Math.max(0, kick - dt * 3.5);
-    if (!s.beat || !attack(performance.now() / 1000)) return;
-    kick = 1;
-    if (waves.length < 6) waves.push(0);
-    for (let i = 0; i < 7 && tiles.length < 60; i++)
-      tiles.push({ c: Math.floor(Math.random() * cells), life: 1, hue: Math.random() < .5 ? palette().head : palette().tail });
-    if (!ending && spawnWait <= 0) spawn();
+    // This returns measured bands or null; rhythm.sample() may be a BPM-only browser clock.
+    const s = window.fjordOutput?.sample(),valid=s&&[s.bass,s.mid,s.high].every(Number.isFinite);
+    const raw=valid?[s.bass,s.mid,s.high].map(v=>clamp(v,0,1)):[0,0,0];
+    hasFFT=!!valid && raw.some(v=>v>.012);
+    const ease=(v,n)=>v+(n-v)*(1-Math.exp(-dt*(n>v?17:7)));
+    bass=ease(bass,raw[0]);mid=ease(mid,raw[1]);high=ease(high,raw[2]);
+    energy=ease(energy,.48*bass+.33*mid+.19*high);
+    const bands=[bass,mid*1.08,high*1.17];const loud=bands.indexOf(Math.max(...bands));
+    if(!hasFFT)dominant=-1;
+    else if(dominant<0||bands[loud]>bands[dominant]+.045)dominant=loud;
+    kick=Math.max(0,kick-dt*3.5);
+    const now=performance.now()/1000;
+    for(let i=0;i<3;i++)voiceCool[i]=Math.max(0,voiceCool[i]-dt);
+    if(hasFFT&&(s.beat||(raw[0]>.17&&raw[0]-rawLast[0]>.09))&&attack(now)){
+      kick=1;hitNumber++;
+      if(waves.length<6)waves.push(0);
+      if(!ending)spawn(0,true);
+    }
+    // Vocal/synth lifts and high attacks have their own notes and cannot flood the grid.
+    for(let i=1;i<3;i++)if(hasFFT&&!ending&&!voiceCool[i]&&raw[i]>.16&&raw[i]-rawLast[i]>.07){
+      voiceCool[i]=i===1?.65:.48;spawn(i,true);
+    }
+    rawLast=raw;
+    if(!hasFFT||hitNumber-armedBeat>4)armedUntil=-1;
+    const button=$('snakeAccent'),held=time<armedUntil, ready=hasFFT && now-lastHit<=.265 && usedHit!==hitNumber;
+    const label=held?'♪ Đã giữ':ready?'♪ Ngay nhịp':'♪ Bắt nhịp';
+    if(button.textContent!==label)button.textContent=label;
+    if(button.dataset.ready!==String(ready))button.dataset.ready=String(ready);
+    if(button.dataset.held!==String(held))button.dataset.held=String(held);
   }
 
   // ---------- simulation ----------
@@ -361,7 +437,13 @@
     orbAt[c] = 0;
     const i = orbs.findIndex(o => o.c === c);
     const age = performance.now() / 1000 - lastHit;
-    const sync = age < .10 || (period && Math.abs(age - period) < .085);
+    const held=hasFFT&&time<armedUntil;
+    const sync=hasFFT&&(held||age<.17);
+    const voice=hasFFT&&orbs[i].band>=0&&orbs[i].band===dominant;
+    combo=sync?Math.min(8,combo+1):0;
+    const points=1+(voice?2:0)+(sync?2+combo:0)+(held?3:0);
+    score+=points;if(held)armedUntil=-1;if(marked===orbs[i])marked=null;
+    if(points>1){blurb=(held?'Giữ phách':sync?'Đúng phách':'Đúng dải')+'  +'+points;blurbUntil=time+1}
     spray(c, orbs[i].hue, sync ? 30 : 10, sync ? 1.5 : .8);
     if (sync) {
       rings.push({ c, t: 0, hue: orbs[i].hue, radius: 6 + bass * 5 });
@@ -543,7 +625,13 @@
       light(o.hue, cx(o.c), cy(o.c), s * 2.8, s * 2.8, .8 * fade);
       ctx.globalAlpha = fade;
       ctx.fillStyle = `hsl(${o.hue},100%,80%)`;
-      ctx.beginPath(); ctx.arc(cx(o.c), cy(o.c), s * .24, 0, Math.PI * 2); ctx.fill();
+      const x=cx(o.c),y=cy(o.c),r=s*.24;
+      ctx.beginPath();
+      if(o.band===1){ctx.moveTo(x,y-r*1.3);ctx.lineTo(x+r,y);ctx.lineTo(x,y+r*1.3);ctx.lineTo(x-r,y);ctx.closePath()}
+      else if(o.band===2){ctx.moveTo(x,y-r*1.25);ctx.lineTo(x+r*1.2,y+r*.78);ctx.lineTo(x-r*1.2,y+r*.78);ctx.closePath()}
+      else ctx.arc(x,y,r,0,Math.PI*2);
+      ctx.fill();
+      if(o===marked||o.lit>time){ctx.strokeStyle=o===marked?'#ffffff':('hsla('+o.hue+',100%,77%,.67)');ctx.lineWidth=o===marked?2.5:1.2;ctx.beginPath();ctx.arc(x,y,Math.max(1,r*1.8),0,Math.PI*2);ctx.stroke()}
       ctx.globalAlpha = 1;
     }
     ctx.globalCompositeOperation = 'source-over';
@@ -558,7 +646,7 @@
     if (!document.body.classList.contains('chill')) return;
     if (!document.body.classList.contains('cinema')) {
       ctx.fillStyle = '#b8cad8'; ctx.font = '600 14px system-ui';
-      ctx.fillText(`Màn ${level + 1}  ·  Dài ${snake.length}  ·  Kỷ lục ${Math.max(best, snake.length)}`, vw / 2, board.y - 9);
+      ctx.fillText(time<blurbUntil?blurb:('Màn '+(level+1)+'  ·  '+score+' điểm'+(combo?'  ·  ×'+combo:'')+'  ·  '+(hasFFT?('Săn '+noteNames[dominant]):'Tự do')),vw/2,board.y-9);
     }
     const banner = ending ? clamp((END_TIME - ending) * 2.5, 0, 1) : clamp((1.8 - levelTime) * 1.6, 0, 1);
     if (banner > 0) {
@@ -607,7 +695,7 @@
   window.beatGame = {
     step,
     stats: () => ({
-      speed, period, level, length: snake.length, eaten, total, best, clears, deaths, moves, hunger, orbs: orbs.length,
+      speed, period, score, combo, dominant, hasFFT, level, length: snake.length, eaten, total, best, clears, deaths, moves, hunger, orbs: orbs.length,
       sparks: sparks.length, tiles: tiles.length, rings: rings.length, grid: W + 'x' + H, levelTime: Math.round(levelTime),
       broken: new Set(snake).size !== snake.length || snake.some((c, i) => wall[c] || c < 0 || c >= cells ||
         (i && Math.abs(c % W - snake[i - 1] % W) + Math.abs((c / W | 0) - (snake[i - 1] / W | 0)) !== 1))

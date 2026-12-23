@@ -26,4 +26,5 @@ body .city-intro#welcomeOverlay{background:linear-gradient(180deg,#0c192a0d 4%,#
 @media(min-aspect-ratio:9/10){body .city-intro#welcomeOverlay{background:linear-gradient(90deg,#0a1a29 12%,#0a1d2dee 36%,#0a1d2d15 85%),var(--game-cover) right center/auto 120% no-repeat #0a1a29!important}.city-intro#welcomeOverlay .hero{width:min(58%,580px);margin:auto auto auto 0;padding:66px 4vw 12px}.city-intro#welcomeOverlay h1{font-size:clamp(35px,7vh,74px)}}
 @media(max-height:540px){#cityHud{top:54px;width:94%;max-width:none}.ct-ticket{padding:3px 9px}.ct-ticket>b{font-size:18px}#cityConsole{width:min(72%,450px);padding:4px 8px 0}.ct-switches button{min-height:40px;padding:3px 10px}.ct-foot button{min-height:32px}.ct-ticket-line{margin:8px 0}.city-intro#welcomeOverlay .hero{padding-top:54px}.city-intro#welcomeOverlay #startChill{min-height:40px}}
 
-.ct-stamp-ready .ct-switches [aria-pressed=true]{background:#568270;outline:3px solid #e6f9bc}
+.ct-switches button.ct-door-open{background:var(--line);color:#17242a;outline:3px solid #fdf9d4;outline-offset:-3px}
+.ct-switches button.ct-door-open small{color:#284447}

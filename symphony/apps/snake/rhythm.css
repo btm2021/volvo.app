@@ -1,0 +1,4 @@
+#snakeAccent{min-width:96px;min-height:44px;padding:7px 12px;border:1px solid #78ead855;border-radius:24px;color:#c0f6ed;background:#0b282c;font:650 14px/1.25 system-ui;white-space:nowrap}
+#snakeAccent[data-ready="true"]{background:#9bead7;color:#102b29;box-shadow:0 0 12px #70ebcc55}
+#snakeAccent[data-held="true"]{color:#ffeab1;border-color:#efbc5a;background:#403926}
+@media(max-width:380px){#snakeAccent{min-width:78px;padding:5px 8px;font-size:12px}}
