@@ -12,3 +12,8 @@ body .dn-intro#welcomeOverlay{background:linear-gradient(180deg,transparent 13%,
 .dn-player #dnConsole,body:not(.dn-player) #deck{display:none!important}
 @media(min-aspect-ratio:9/10){body .dn-intro#welcomeOverlay{background:linear-gradient(90deg,#171b43 12%,#171b43f0 35%,#171b4300 74%),var(--game-cover) right center/auto 112% no-repeat #171b43!important}}
 @media(max-height:520px){#dnHud{top:50px;width:95%}#dnConsole{padding:3px 8px 5px;bottom:3px;width:min(74%,480px)}.dn-phrase{min-height:27px}#dnArrows{min-height:23px}#dnArrows i{width:22px;height:22px;font-size:16px}#dnMode{min-height:27px}.dn-runway{height:4px;margin:4px 0}#dnTip{margin:2px 0;font-size:11px}.dn-keys button{min-height:38px}}
+
+.dn-pilot{display:inline-flex;flex:none;padding:2px;gap:2px;background:#191e41ed;border:1px solid #bebddb80;border-radius:8px}.dn-pilot button{min-height:36px;min-width:0;padding:4px 10px;background:transparent;color:#e7e6da;font-size:12px;border-radius:5px}.dn-pilot button[aria-pressed="true"]{background:#dfeb98;color:#282a4a}
+#dnHud{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}#dnScore{text-align:right;font-size:15px}#dnSource{line-height:1.18}.dn-player .dn-pilot{visibility:hidden}
+.dn-keys button:disabled{opacity:.75;cursor:default}.dn-keys button[data-lit=true],.dn-keys #dnCommit[data-lit=true]{opacity:1;background:#fff2ab;color:#272344;outline:2px solid #ffae91;outline-offset:-2px}
+@media(max-width:380px){.dn-pilot button{padding-inline:7px}#dnHud{gap:4px}#dnScore{font-size:12px}#dnSource{font-size:10px}}
