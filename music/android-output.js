@@ -76,7 +76,8 @@
   window.fjordSpectrum=(status,data)=>{
     if(status==='widget'&&!widget){
       widget=true;
-      try{enabled=localStorage.getItem(key)!=='no'}catch{}
+      // Widget levels are supplied by the player even without WebView storage.
+      try{enabled=localStorage.getItem(key)!=='no'}catch{enabled=true}
       settings.querySelector('b').textContent='Phổ âm SoundCloud';
       const paragraphs=settings.querySelectorAll('p');
       paragraphs[0].textContent='FFT được tính trực tiếp trong trình phát SoundCloud. Không dùng micro hoặc thu âm thanh ứng dụng khác.';
