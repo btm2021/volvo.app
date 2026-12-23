@@ -1,8 +1,0 @@
-:root { --accent: #f3bb91; background: #21172c; }
-body { background: #21172c; }
-header { position: fixed; top: 0; width: 100%; color: #fff4e8; background: linear-gradient(#23182deb, transparent); }
-header small { font-size: clamp(10px,2vw,12px); color: #f5d5c4; }
-header a, header button { background: #271b30bd; }
-#gameCanvas { cursor: default; }
-#gameCanvas:focus-visible { outline: solid 2px #ffd7b4; outline-offset: -2px; }
-#deck #tempo, #deck #outputMix { display: none !important; }
