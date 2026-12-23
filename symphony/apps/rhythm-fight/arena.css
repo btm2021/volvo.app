@@ -11,9 +11,16 @@
 #fightMeters{display:grid;grid-template-columns:auto auto;gap:8px;font:600 11px system-ui}
 #fightMeters label{display:grid;gap:1px}#fightMeters meter{width:clamp(30px,9vw,83px);height:9px;accent-color:#a8e2d2}
 #fightTotals{text-align:right}
-#fightKeys{position:absolute;z-index:2;left:50%;bottom:5px;transform:translateX(-50%);width:min(94%,520px);display:flex;gap:9px}
-#fightKeys button{min-height:44px;flex:1;border:2px solid #151830;border-radius:8px;box-shadow:0 3px 0 #101124;font:800 clamp(14px,2.6vh,19px)/1 system-ui;color:#1a2035;touch-action:manipulation;user-select:none}
+#fightKeys{position:absolute;z-index:4;left:50%;bottom:5px;transform:translateX(-50%);width:min(95%,555px);display:flex;align-items:stretch;gap:8px}
+#fightDrive,#fightHands{display:flex}
+#fightDrive{align-self:stretch;gap:2px;padding:2px;border:1px solid #68738b;border-radius:9px;background:#161b30}
+#fightHands{min-width:0;flex:1;gap:6px}
+#fightKeys button{min-height:42px;cursor:pointer;touch-action:manipulation;user-select:none}
+#fightDrive button{padding:0 clamp(7px,2vw,15px);border:0;border-radius:6px;font:750 clamp(12px,2vw,14px)/1 system-ui;background:transparent;color:#b8c1ca}
+#fightDrive button[aria-pressed=true]{background:#ffe0a1;color:#222139}
+#fightHands button{min-width:0;flex:1;padding:1px 5px;border:2px solid #151830;border-radius:8px;box-shadow:0 3px 0 #101124;font:800 clamp(13px,2.6vh,19px)/1 system-ui;color:#1a2035}
 #fightKeys i{display:inline;font-style:normal;height:auto;background:none;font-size:1.27em}
+#fightAutoCue{min-width:0;flex:1;display:flex;align-items:center;justify-content:center;padding:0 6px;border:1px solid #658782;border-radius:8px;background:#192936e6;color:#a8e3d8;font:650 clamp(12px,2.2vw,15px)/1.2 system-ui;text-align:center}
 #fightHit{background:#ffd166}#fightEvade{background:#8edcd8}#fightKeys button:focus-visible{outline:3px solid white}
 #fightRestore{display:none;position:absolute;right:10px;bottom:56px;z-index:2;background:#121729bf;min-height:42px;min-width:42px}
 .cinema #fightRestore{display:block}
