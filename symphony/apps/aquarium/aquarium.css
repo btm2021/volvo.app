@@ -1,42 +1,29 @@
-:root{--aq-mint:#d9e9c6;--aq-ink:#102722;--accent:#e0eccf;background:#081f22}
-#aquascape,#aqBackdrop{position:fixed;inset:0;overflow:hidden}
-#aquascape{isolation:isolate;background:radial-gradient(ellipse at 66% -15%,#688a7c 0%,#305f57 30%,#193d39 55%,#0b2428 85%)}
-#aqBackdrop{pointer-events:none;transform:translate3d(var(--aq-x,0px),var(--aq-y,0px),0) scale(1.035);transform-origin:53% 61%}
-.aq-photo{position:absolute;inset:0;background-position:center;background-size:cover;background-repeat:no-repeat;transition:opacity 1.35s ease;will-change:opacity}
-.aq-photo.forest{background-image:url('assets/forest.webp');background-position:58% 53%;filter:brightness(.80) saturate(.76)}
-.aq-photo.stone{opacity:0;visibility:hidden;background-image:none;background-position:50% 50%;filter:brightness(.72) saturate(.70)}
-#aquascape.has-stone .aq-photo.stone{visibility:visible;background-image:url('assets/stone.webp')}
-#aquascape.stone-scene .aq-photo.forest{opacity:0}
-#aquascape.stone-scene .aq-photo.stone{opacity:1}
-#aquascape::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(0deg,#04191875,transparent 25%,transparent 87%,#071e2442),linear-gradient(90deg,#051b243b,transparent 33%,transparent 75%,#10262b33)}
-#gameCanvas{position:absolute;inset:0;z-index:1;touch-action:manipulation;outline-offset:-5px}
-@media(max-aspect-ratio:4/5){
-  .aq-photo{top:16%;background-position:56% 56%;mask-image:linear-gradient(transparent 0%,#0009 12%,black 24%);-webkit-mask-image:linear-gradient(transparent 0%,#0009 12%,black 24%)}
-  .aq-photo.stone{background-position:46% 50%}
-}
-header{background:linear-gradient(#061b21c9,#071e2170 60%,transparent);align-items:center;padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 10px max(14px,env(safe-area-inset-left))}
-header strong{font:500 19px/1.25 Georgia,serif;letter-spacing:0;text-shadow:0 1px 5px #001916}
-header a,header button{background:#102d2b88;color:#e2ede2;border:1px solid #c8e2ca35;border-radius:50%;min-width:44px;min-height:44px;width:44px;height:44px;line-height:1}
-#aqInfo{font:23px/1 Georgia,serif}
-#welcomeOverlay.aq-welcome{pointer-events:none;z-index:3;display:flex;align-items:flex-end;background:linear-gradient(0deg,#071b19f5 0%,#071d1996 24%,#0923210a 62%)!important}
-#aquascape+.aq-welcome[hidden],#welcomeOverlay[hidden]{display:none!important}
-.aq-intro{pointer-events:auto;padding:24px max(25px,6vw) max(28px,env(safe-area-inset-bottom));max-width:620px;color:#f4f4e7}
-.aq-kicker{display:inline-flex;align-items:center;gap:9px;letter-spacing:.18em;font:650 11px/1.4 system-ui,sans-serif;color:#d8e9c6}
-.aq-kicker i{width:24px;height:1px;background:#bfd6ad}
-#welcomeOverlay.aq-welcome h1{font:500 clamp(50px,clamp(62px,10vw,96px),108px)/1.05 Georgia,'Times New Roman',serif;letter-spacing:-.055em;margin:12px 0}
-.aq-intro h1 em{font-weight:400;color:#d5e3b9}
-#welcomeOverlay.aq-welcome p{color:#e0e6d7;font-size:clamp(15px,2.2vw,18px);line-height:1.55;max-width:34ch;margin:0 0 19px}
-#welcomeOverlay.aq-welcome #startChill{width:auto;min-width:168px;min-height:48px;border-radius:28px;display:inline-flex;justify-content:space-between;gap:28px;color:#14291d;background:#deebca;font-size:17px;letter-spacing:0;box-shadow:none;padding:10px 20px}
-#aquascape ~ .aq-welcome small{display:block;color:#b6c6b3;text-align:left;font-size:12px;margin:13px 0 0}
-#aqScenes{position:fixed;z-index:2;top:max(69px,calc(env(safe-area-inset-top) + 61px));left:max(16px,env(safe-area-inset-left));display:inline-flex;gap:2px;padding:3px;border-radius:25px;background:#102825bf;border:1px solid #cedcbd3f}
-#aqScenes button{border-radius:20px;min-height:38px;min-width:0;padding:0 13px;background:none;color:#e6e6da;font:540 13px/1.2 system-ui,sans-serif}
-#aqScenes button[aria-pressed="true"]{background:#d4e3c1;color:#1e3426}
-.cinema #aqScenes{display:none}
-#aqNotes{padding:24px;color:#eef1df;background:#142d29;border:1px solid #aebfa358;max-width:490px;max-height:84dvh;overflow:auto}
-#aqNotes h2{font:500 31px Georgia,serif;margin:8px 0 14px}
-#aqNotes p,#aqNotes dd{font:400 15px/1.5 system-ui;color:#d0dccb}#aqNotes dl{display:grid;grid-template-columns:5.3em 1fr;gap:10px 8px;margin:18px 0}
-#aqNotes dt{color:#e5e9bd;font-weight:650}#aqNotes dd{margin:0}#aqNotes a{display:inline;min-height:0;min-width:0;padding:0;background:none;border:0;color:#c8dda8;font:inherit;text-decoration:underline}
-#aqNotes summary{padding:14px 0 0;text-align:left;font-size:14px;color:#bcd2b6}#aqNotes details p{font-size:13px;margin:8px 0 0}#aqNotes #aqClose{background:#2b463b;border-radius:50%;width:44px;height:44px}
-@media(min-aspect-ratio:1/1){#welcomeOverlay.aq-welcome{background:linear-gradient(90deg,#071a18e8 0%,#0b201ea0 32%,transparent 68%)!important}.aq-intro{margin:auto 0;padding-top:75px;padding-bottom:28px}}
-@media(max-height:480px){.aq-intro{padding-top:51px;padding-bottom:11px}#welcomeOverlay.aq-welcome h1{font-size:42px;margin:4px 0}.aq-intro .aq-kicker{font-size:9px}#welcomeOverlay.aq-welcome p{font-size:13px;margin-bottom:8px}.aq-intro small{margin-top:5px}}
-@media(prefers-reduced-motion:reduce){.aq-photo{transition-duration:.15s}#aqBackdrop{transform:none}}
+:root{--accent:#d4dfc0;background:#152c30}
+#aquascape,#aqScape,#aqScape img{position:fixed;inset:0;width:100%;height:100%;display:block}
+#aquascape{isolation:isolate;overflow:hidden;background:#26454b}
+#aqScape{pointer-events:none}
+#aqScape img{object-fit:cover;object-position:53% 52%}
+#gameCanvas{z-index:1;touch-action:manipulation;outline-offset:-5px}
+@media(max-aspect-ratio:4/5){#aqScape img{object-position:50% 55%}}
+header{background:linear-gradient(#0c2226a8,transparent);color:#f7f4e8;align-items:center;padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 12px max(14px,env(safe-area-inset-left))}
+header strong{font:500 18px/1.2 Georgia,serif;letter-spacing:0;text-shadow:0 1px 3px #102728}
+header a,header button{width:44px;min-width:44px;min-height:44px;height:44px;border-radius:50%;border:1px solid #edf4de54;background:#10282a78;color:#f5f5e5}
+header #aqInfo{font:italic 600 21px Georgia,serif}
+#welcomeOverlay.aq-welcome{pointer-events:none;background:transparent!important;display:flex;align-items:flex-end;justify-content:flex-start;padding:0;overflow:auto}
+#welcomeOverlay.aq-welcome[hidden]{display:none!important}
+.aq-plaque{pointer-events:auto;position:relative;isolation:isolate;padding:40px clamp(22px,5.8vw,90px) max(25px,env(safe-area-inset-bottom));width:min(450px,100%);color:#faf8e9}
+.aq-plaque::before{content:'';position:absolute;z-index:-1;inset:-12% -22% 0 -20%;pointer-events:none;background:radial-gradient(ellipse at 29% 84%,#081f24eb 2%,#0b2324c9 30%,#10282370 50%,transparent 74%)}
+.aq-plaque .aq-overline{font:650 10px/1.5 system-ui,sans-serif;letter-spacing:.23em;color:#dbe6cb;margin:0 0 6px}
+#welcomeOverlay.aq-welcome h1{font:500 clamp(36px,5.7vw,58px)/1.04 Georgia,'Times New Roman',serif;letter-spacing:-.025em;margin:0}
+.aq-caption{font:450 15px/1.5 system-ui,sans-serif;max-width:29ch;margin:9px 0 13px;color:#f1f0e2}
+#welcomeOverlay.aq-welcome #startChill{width:auto;min-width:128px;min-height:45px;border:0;border-radius:24px;box-shadow:none;padding:9px 18px;gap:20px;background:#e3e7d1;color:#163129;font:650 15px/1.1 system-ui}
+#welcomeOverlay.aq-welcome small{display:block;font:450 12px/1.4 system-ui,sans-serif;color:#dae2d3;margin-top:9px}
+#aqNotes{width:min(calc(100vw - 32px),450px);max-height:80vh;max-height:80dvh;overflow:auto;padding:22px;color:#eef0e3;background:#182e2d;border:1px solid #94a89870;border-radius:18px}
+#aqNotes::backdrop{background:#05131299}
+.aq-note-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#aqNotes h2{font:500 27px/1.1 Georgia,serif;letter-spacing:-.025em}
+#aqClose{width:44px;height:44px;min-width:44px;min-height:44px;border-radius:50%;background:#2e4540;color:#edf1df}
+#aqNotes p{margin:13px 0 0;font:400 15px/1.55 system-ui;color:#d8e2d5}
+#aqNotes summary{padding:13px 0 2px;text-align:left;color:#c3d7bf;font:550 14px system-ui;cursor:pointer}
+#aqNotes a{display:inline;min-width:0;min-height:0;padding:0;border:0;background:none;color:#d8e7b5;font:inherit;text-decoration:underline}
+@media(max-height:440px){.aq-plaque{padding:25px 23px 14px}#welcomeOverlay.aq-welcome h1{font-size:32px}.aq-plaque .aq-caption{font-size:13px;margin:4px 0 7px}#welcomeOverlay.aq-welcome small{margin-top:5px}}

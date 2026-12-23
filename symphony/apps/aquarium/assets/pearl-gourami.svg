@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="280" height="158" viewBox="0 0 280 158">
+<title>Cá sặc trân châu · Trichopodus leerii</title>
+<defs>
+  <linearGradient id="side" x1=".28" y1="0" x2=".56" y2="1"><stop stop-color="#2d403c"/><stop offset=".20" stop-color="#63715b"/><stop offset=".43" stop-color="#a39e73"/><stop offset=".65" stop-color="#c9b07a"/><stop offset=".83" stop-color="#ac8056"/><stop offset="1" stop-color="#77543f"/></linearGradient>
+  <linearGradient id="fin" x2=".39" y2="1"><stop stop-color="#b9a982" stop-opacity=".65"/><stop offset=".46" stop-color="#827957" stop-opacity=".80"/><stop offset="1" stop-color="#e9a779" stop-opacity=".59"/></linearGradient>
+  <radialGradient id="copper"><stop stop-color="#d59053"/><stop offset=".56" stop-color="#c47948" stop-opacity=".86"/><stop offset="1" stop-color="#ad7448" stop-opacity="0"/></radialGradient>
+  <pattern id="pearls" width="16" height="12" patternUnits="userSpaceOnUse" patternTransform="matrix(1 -.12 .08 .88 0 2)"><path fill="none" stroke="#495047" stroke-width=".9" opacity=".65" d="M0 1q3 7 8 4m0-6q3 8 8 5m-12 2q3 7 8 5"/><g fill="#ede5bd"><ellipse cx="3" cy="4" rx="2.45" ry="1.45" transform="rotate(-13 3 4)"/><ellipse cx="11" cy="2" rx="1.95" ry="1.2"/><ellipse cx="8" cy="10" rx="2.7" ry="1.45"/><circle cx="15" cy="7.3" r=".92"/></g></pattern>
+  <pattern id="dust" width="8" height="9" patternUnits="userSpaceOnUse"><circle cx="2" cy="4" r="1" fill="#e9c99a"/><circle cx="6" cy="8" r=".8" fill="#e4cead"/></pattern>
+  <path id="body" d="M53 77C81 73 107 46 136 36c26-9 49-8 66 3 20 11 24 20 42 29l18 6 8 4-7 3 1 6-11 2c-15 2-23 17-44 25-17 8-38 9-57 4-36-10-60-31-99-32z"/>
+  <clipPath id="clip"><use href="#body"/></clipPath>
+</defs>
+<!-- Soft lobed caudal and long, low dorsal/anal fins are characteristic of the species. -->
+<path d="M64 76C42 71 30 57 11 51 5 64 5 88 13 105 27 103 45 89 66 86z" fill="url(#fin)" stroke="#8c886d" stroke-width="1"/>
+<path d="M66 77C48 71 25 59 13 56m45 23L9 64m48 18L8 75m50 8L11 85m49 0-45 15" fill="none" stroke="#d6c79e" opacity=".55" stroke-width="1"/>
+<path d="M88 64c10-19 14-32 16-43 13 7 14 5 21 6 13 3 25 1 34-2l28 9-17 10z" fill="url(#fin)" stroke="#9a9b7c"/>
+<path d="M62 86c18 10 20 20 24 30l3-5 5 12 4-6 6 10 5-6 7 11 4-6 9 8 4-6 8 6 5-6 6 3 8-6 14 2c25 1 43-7 49-20l-16-7z" fill="url(#fin)" stroke="#a48264"/>
+<path d="m106 26-7 29m13-26-7 21m15-20-6 16m12-17-5 15m11-13-4 12m-51 49 11 19m-1-16 12 25m2-21 12 28m1-24 12 28m3-25 13 28m1-24 11 24m3-21 8 17m5-17 7 14m2-12 6 9" fill="none" stroke="#dcc39b" opacity=".5" stroke-width="1.1"/>
+<use href="#body" fill="url(#side)" stroke="#555b47" stroke-width="1.7"/>
+<g clip-path="url(#clip)"><ellipse cx="211" cy="101" rx="61" ry="40" fill="url(#copper)"/><path d="M49 68q91-58 150-30l21 22-20 9-18 43q-64-4-127-30z" fill="url(#pearls)" opacity=".89"/>
+<path d="M65 79q44-5 77-8c45-5 85-5 114 7l-4 3q-37-8-74-5-47 2-63 4l-39 4z" fill="#393b30" opacity=".87"/>
+<path d="M98 65q44-38 84-31m-62 77q32 14 55 8m18-73q23 10 27 23" fill="none" stroke="#eadbb0" opacity=".45" stroke-width="1.7"/>
+<path d="M198 57q11 7 13 17t-6 21" fill="none" stroke="#776f53" stroke-width="1.6"/>
+<path d="M210 54q24 6 33 18l-5 10q-16-11-35-14z" fill="url(#dust)" opacity=".96"/></g>
+<path d="M197 84q-19 6-34 22 21 2 37-16z" fill="url(#fin)" stroke="#d9bc91" stroke-width=".8"/>
+<path d="M209 106c-8 11-21 24-40 37-8 5-16 7-23 8m55-47c-11 16-32 30-55 36" fill="none" stroke-linecap="round" stroke="#e8bb87" stroke-width="1.35"/>
+<circle cx="239" cy="70" r="6.55" fill="#505247"/><circle cx="239" cy="70" r="5.1" fill="#d2a76d"/><circle cx="239" cy="70" r="3.55" fill="#182a26"/><circle cx="240.3" cy="68.6" r="1.2" fill="#f5efd8"/>
+<path d="m259 82 7-.9m-13-5 7 1" fill="none" stroke="#776d53" stroke-linecap="round"/>
+</svg>
