@@ -1,128 +1,174 @@
-// Lacquered four-string instrument. The frets project in depth; the note heads
-// are picks, paired by a brass bail for chords. No synthesized sounds or clock.
+// A self-playing six-string archtop: a brass plectrum crosses actual strings,
+// fretting pads change position and the same strings show their ringing modes.
 (() => {
   'use strict';
-  const TAU=Math.PI*2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-  const laneColour=['#f19a83','#8dd4c0','#edc17c','#c3acdf'],marks=['Ⅰ','Ⅱ','Ⅲ','Ⅳ'];
-  const riff=[0,2,1,3,2,0,1,2, 3,1,2,0,1,3,2,0];
-  const bed=document.createElement('canvas');
-  function y(u,h){return h*(.115+.653*(.22*u+.78*Math.pow(Math.max(0,u),1.60)))}
-  function width(u,w){return w*(.19+.57*Math.pow(Math.max(.001,u),.88))}
-  function x(k,u,w){return w*.5+((k+.5)/4-.5)*width(u,w)}
-  function path(c,a,fill,stroke){
-    c.beginPath();a.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();
-    if(fill){c.fillStyle=fill;c.fill()}if(stroke){c.strokeStyle=stroke;c.stroke()}
+  const TAU=Math.PI*2,cap=(x,a,b)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t;
+  const bed=document.createElement('canvas'),ring=new Float32Array(6),contact=new Float32Array(6),
+    tint=['#ff9e71','#e9b078','#e5cf90','#b9d7ae','#8ed9cb','#afcce5'];
+  const palette=['#f3c798','#ecc395','#dfcca7','#ded7c0','#cadacf','#deebdf'];
+  const scores=[
+    [0,3,2,4,1,3,2,5],[1,4,3,5,2,4,1,3],[0,2,5,3,4,2,1,4],[2,4,1,5,3,2,4,0]
+  ];
+  const voicing=[[3,2,0],[0,2,2],[2,3,2],[1,3,3]],voices=[1,3,4];
+  let transform={x:0,y:0,r:0,s:1},t=0,elapsed=.3,cadence=.64,step=0,phrase=0,pickX=-5,pickY=101,goalX=-6,goalY=101,
+    brush=null,nextSwitch=0,lastTouch=-10,pressure=0,halo=0,history=[],chord=[-66,-74,-53];
+  const stringX=(k,y)=>(k-2.5)*mix(3.9,5.7,cap((y+144)/299,0,1));
+  const fretY=f=>-144+295*(1-Math.pow(2,-(Math.max(0,f)-.30)/12));
+  function pose(c){c.translate(transform.x,transform.y);c.rotate(transform.r);c.scale(transform.s,transform.s)}
+  function ellipse(c,x,y,rx,ry,ink,stroke,width=1){
+    c.beginPath();c.ellipse(x,y,Math.max(.01,rx),Math.max(.01,ry),0,0,TAU);
+    if(ink){c.fillStyle=ink;c.fill()}if(stroke){c.lineWidth=width;c.strokeStyle=stroke;c.stroke()}
   }
-  function bedArt(w,h,s){
-    const d=Math.min(1,s);bed.width=Math.max(1,Math.round(w*d));bed.height=Math.max(1,Math.round(h*d));
+  function line(c,x1,y1,x2,y2,color,width=1){c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.lineWidth=width;c.strokeStyle=color;c.stroke()}
+  function belly(c){
+    c.beginPath();c.moveTo(-17,-44);c.bezierCurveTo(-28,-48,-46,-46,-61,-38);
+    c.bezierCurveTo(-89,-24,-88,5,-76,27);c.bezierCurveTo(-57,57,-70,76,-92,102);
+    c.bezierCurveTo(-117,133,-117,183,-88,211);c.bezierCurveTo(-48,250,49,250,87,211);
+    c.bezierCurveTo(117,181,116,134,89,101);c.bezierCurveTo(69,78,54,57,68,31);
+    c.bezierCurveTo(84,1,76,-19,67,-27);c.bezierCurveTo(56,-35,54,-13,38,-10);
+    c.bezierCurveTo(25,-8,20,-26,16,-43);c.closePath();
+  }
+  function bodyArt(c){
+    c.save();c.translate(2,5);belly(c);c.fillStyle='#1c171f';c.fill();c.restore();
+    const wood=c.createRadialGradient(-17,75,9,-6,91,157);
+    wood.addColorStop(0,'#e5a65e');wood.addColorStop(.48,'#d58646');wood.addColorStop(.74,'#aa5939');wood.addColorStop(.93,'#6d3632');wood.addColorStop(1,'#492a2d');
+    belly(c);c.fillStyle=wood;c.fill();c.strokeStyle='#251c27';c.lineWidth=3;c.stroke();
+    c.save();c.clip();for(let j=0;j<160;j++){
+      const x=-123+j*1.57,dr=Math.sin(j*1.73)*1.8;
+      c.beginPath();c.moveTo(x,-65);c.bezierCurveTo(x+dr,8,x-dr*2,83,x+dr*.52,128);c.bezierCurveTo(x+dr*2,196,x-dr*.32,218,x+dr,250);
+      c.lineWidth=.28+(j%3)*.13;c.strokeStyle=j%4?'#69332052':'#ffcd8565';c.stroke();
+    }
+    line(c,.5,-26,.5,247,'#522a283b',.8);c.restore();
+    belly(c);c.strokeStyle='#f0ce95';c.lineWidth=3.2;c.stroke();belly(c);c.strokeStyle='#825b49';c.lineWidth=1.05;c.stroke();
+    // Tortoiseshell pickguard, inlaid rosette and deep hollow sound box.
+    c.beginPath();c.moveTo(35,56);c.bezierCurveTo(64,54,72,81,62,99);c.bezierCurveTo(60,107,41,117,37,138);
+    c.bezierCurveTo(31,150,17,138,21,118);c.bezierCurveTo(21,100,42,91,35,56);c.closePath();c.fillStyle='#5a322d';c.fill();c.strokeStyle='#c08d5d';c.lineWidth=1;c.stroke();
+    c.save();c.clip();for(let k=0;k<15;k++){const x=23+(k*23%45),yy=68+(k*49%69);ellipse(c,x,yy,3.1+(k%4),1.4,'#c4814a43')}c.restore();
+    const cy=66;ellipse(c,0,cy,35,35,'#7d4c34','#e6bc7e',1.5);
+    for(let i=0;i<4;i++)ellipse(c,0,cy,33.6-i*.8,33.6-i*.8,null,i%2?'#e8d5aa':'#534337',.55);
+    for(let i=0;i<48;i++){const a=i*TAU/48;line(c,Math.cos(a)*30.3,cy+Math.sin(a)*30.3,Math.cos(a+.035)*32.3,cy+Math.sin(a+.035)*32.3,i%2?'#9fb49a':'#f3d29b',1.5)}
+    ellipse(c,0,cy,29.6,29.6,'#27232a','#eac096',1);ellipse(c,-1,cy+1,27.7,27.7,'#201e23');
+    c.beginPath();c.arc(1,cy+3,26,Math.PI*.14,Math.PI*.87);c.lineWidth=2;c.strokeStyle='#7c55423d';c.stroke();
+    // Dark rosewood bridge, compensated bone saddle and six pearl pins.
+    c.beginPath();c.moveTo(-37,151);c.quadraticCurveTo(-26,147,-19,149);c.lineTo(19,149);
+    c.quadraticCurveTo(29,147,38,152);c.lineTo(35,169);c.quadraticCurveTo(0,161,-35,169);c.closePath();
+    c.fillStyle='#47322d';c.fill();c.strokeStyle='#292327';c.lineWidth=1;c.stroke();
+    line(c,-17,156,17,153,'#efe0be',2.9);
+    for(let k=0;k<6;k++)ellipse(c,stringX(k,154),161,1.9,1.8,'#deca9d','#806f5e',.7);
+    // The 3+3 headstock, tuning machines and mother-of-pearl luthier mark.
+    for(let side=-1;side<=1;side+=2)for(let j=0;j<3;j++){
+      const yy=-205+j*13;line(c,side*15,yy,side*21,yy-1,'#c8a27c',2.4);ellipse(c,side*23,yy-1,4.6,3.2,'#d8be90','#685347',.8);
+    }
+    c.beginPath();c.moveTo(-11,-143);c.lineTo(-17,-164);c.lineTo(-16,-207);c.quadraticCurveTo(-12,-218,-8,-214);
+    c.quadraticCurveTo(0,-207,8,-214);c.quadraticCurveTo(17,-219,17,-206);c.lineTo(18,-165);c.lineTo(11,-143);c.closePath();
+    c.fillStyle='#523b38';c.fill();c.strokeStyle='#e5bd86';c.lineWidth=1.55;c.stroke();
+    c.beginPath();c.moveTo(0,-209);c.quadraticCurveTo(-1,-203,-5,-199);c.quadraticCurveTo(1,-200,4,-206);c.fillStyle='#dfcb9f';c.fill();
+    for(let k=0;k<6;k++){const side=k<3?-1:1,yy=-173-13*(k<3?k:5-k);ellipse(c,side*11,yy,2.35,2.35,'#cfbca0','#493632',.6);line(c,side*11,yy,stringX(k,-144),-144,'#c6bcaa',.43)}
+    const neck=c.createLinearGradient(-17,0,18,0);neck.addColorStop(0,'#413132');neck.addColorStop(.5,'#5a4139');neck.addColorStop(1,'#382c2d');
+    c.beginPath();c.moveTo(-11,-145);c.lineTo(11,-145);c.lineTo(16,34);c.lineTo(-16,34);c.closePath();c.fillStyle=neck;c.fill();c.strokeStyle='#d7b382';c.lineWidth=1.1;c.stroke();
+    for(let f=1;f<=15;f++){
+      const yy=-144+295*(1-Math.pow(2,-f/12)),half=11+(yy+144)*.028;
+      if(yy>33)break;line(c,-half,yy,half,yy,'#c0b5a1',1.0);
+      if(f===3||f===5||f===7||f===9||f===12){const yy2=fretY(f);ellipse(c,f===12?-4:0,yy2,1.45,1.55,'#e4d2aa');if(f===12)ellipse(c,4,yy2,1.45,1.55,'#e4d2aa')}
+    }
+    line(c,-11,-145,11,-145,'#f5dfb3',2.4);
+  }
+  function size(w,h,dpr){
+    const wide=w/h>1.27,angle=wide?-.97:-.22;
+    const ww=238*Math.abs(Math.cos(angle))+475*Math.abs(Math.sin(angle)),hh=238*Math.abs(Math.sin(angle))+475*Math.abs(Math.cos(angle));
+    transform={x:w*.5,y:h*.485,r:angle,s:Math.min(w/(ww+22),h/(hh+16))};
+    const d=Math.min(dpr,1.25);bed.width=Math.max(1,Math.round(w*d));bed.height=Math.max(1,Math.round(h*d));
     const c=bed.getContext('2d');c.setTransform(bed.width/w,0,0,bed.height/h,0,0);
-    const lamp=c.createRadialGradient(w*.52,h*.47,2,w*.50,h*.54,Math.max(w,h)*.66);
-    lamp.addColorStop(0,'#8d5543');lamp.addColorStop(.38,'#63423d');lamp.addColorStop(.72,'#372831');lamp.addColorStop(1,'#211c28');
-    c.fillStyle=lamp;c.fillRect(0,0,w,h);
-    let seed=19014;const n=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-    for(let i=0;i<126;i++){const a=n(),dx=(n()-.5)*w*.09;c.beginPath();c.moveTo(a*w,-5);
-      c.bezierCurveTo(w*a+dx,h*.24,w*a-dx*.8,h*.64,w*a+dx*.32,h+5);
-      c.strokeStyle=i%4?'#351e2c29':'#e8a57428';c.lineWidth=.5+n()*1.1;c.stroke()}
-    for(const side of [-1,1]){
-      c.save();c.translate(w*(.5+.49*side),h*.49);c.scale(side,1);const ax=Math.min(w*.36,h*.37),ay=h*.43;
-      for(let k=0;k<5;k++){
-        c.strokeStyle=k%2?'#321f2c':'#b1886e88';c.lineWidth=k===0?2.4:1;
-        c.beginPath();c.ellipse(0,0,ax*(.85+k*.035),ay*(.85+k*.035),-.10,.42*Math.PI,1.58*Math.PI);c.stroke()}
-      c.strokeStyle='#d4a78476';c.lineWidth=.9;
-      for(let i=0;i<38;i++){const a=Math.PI*(.49+1.01*i/37),ca=Math.cos(a),sa=Math.sin(a);
-        c.beginPath();c.moveTo(ca*ax*.91,sa*ay*.91);c.lineTo(ca*ax*(i%4?.94:.97),sa*ay*(i%4?.94:.97));c.stroke()}
-      c.restore();
+    const lamp=c.createRadialGradient(w*.48,h*.55,1,w*.46,h*.50,Math.max(w,h)*.72);
+    lamp.addColorStop(0,'#754a40');lamp.addColorStop(.55,'#49353a');lamp.addColorStop(1,'#22252d');c.fillStyle=lamp;c.fillRect(0,0,w,h);
+    // Woven velvet: texture is baked once, not rerun at animation rate.
+    let seed=75254;const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+    for(let i=0;i<Math.min(2800,w*h/165+350);i++){
+      const a=rnd();c.fillStyle=a>.75?'#efc69e20':'#12172224';c.fillRect(rnd()*w,rnd()*h,1+rnd()*2,.6+rnd()*.6)
     }
-    const top=y(0,h),bottom=y(1,h),a=width(0,w)*.5,b=width(1,w)*.5;
-    const grain=c.createLinearGradient(w*.22,0,w*.81,h*.02);grain.addColorStop(0,'#37282b');grain.addColorStop(.4,'#57403b');grain.addColorStop(.7,'#3d3031');grain.addColorStop(1,'#2d252b');
-    path(c,[[w*.5-a,top],[w*.5+a,top],[w*.5+b,bottom],[w*.5-b,bottom]],grain,'#c5a181');
-    for(let i=0;i<21;i++){
-      const f=(i+.4)/21-.5;c.strokeStyle=i%2?'#ede0ba0e':'#191a280f';
-      c.beginPath();c.moveTo(w*.5+f*a*2,top);c.lineTo(w*.5+f*b*2,bottom);c.stroke()
-    }
-    for(let j=0;j<=11;j++){
-      const u=j/11,fy=y(u,h),hw=width(u,w)*.5;
-      c.fillStyle='#2a242b';c.fillRect(w*.5-hw,fy,hw*2,1.3+u*2.0);
-      c.strokeStyle='#c0ab92';c.lineWidth=.7+u*1.05;c.beginPath();c.moveTo(w*.5-hw,fy);c.lineTo(w*.5+hw,fy);c.stroke();
-      if(j===4||j===6||j===8){const v=(j-.48)/11,yy=y(v,h),r=2.2+u*4.0;
-        path(c,[[w*.5-r,yy],[w*.5,yy-r*.65],[w*.5+r,yy],[w*.5,yy+r*.65]],'#d4b98d')}
-    }
-    for(let i=0;i<4;i++){
-      c.lineWidth=1.2+i*.28;c.strokeStyle='#bab5a190';c.beginPath();c.moveTo(x(i,0,w),top);
-      c.lineTo(x(i,1,w),bottom);c.stroke();
-    }
-    c.textAlign='center';c.fillStyle='#e7cca6';c.font='small-caps '+clamp(w*.021,10,16)+'px Georgia,serif';
-    c.fillText('L U T H I E R   •   I V',w*.5,h*.068);
+    c.save();pose(c);
+    for(let j=0;j<7;j++)ellipse(c,0,83,108+j*8,110+j*8,null,j%3?'#e4ad7719':'#e4ad7738',.66);
+    c.shadowColor='#170e1c9e';c.shadowBlur=10;c.shadowOffsetY=6;belly(c);c.fillStyle='#31232c';c.fill();c.shadowBlur=0;c.shadowOffsetY=0;
+    bodyArt(c);c.restore();
   }
-  function pick(c,cx,cy,ww,hh,tint,lane){
-    c.save();c.translate(cx,cy);c.fillStyle='#1e1921c7';c.beginPath();c.ellipse(0,hh*.74,ww*.66,hh*.28,0,0,TAU);c.fill();
-    c.fillStyle=tint;c.strokeStyle='#e3d2ba';c.lineWidth=Math.max(.85,ww*.038);c.beginPath();
-    c.moveTo(0,hh);c.bezierCurveTo(-ww*.41,hh*.6,-ww*1.07,-hh*.15,-ww*.72,-hh*.60);
-    c.bezierCurveTo(-ww*.44,-hh,ww*.46,-hh,ww*.72,-hh*.6);c.bezierCurveTo(ww*1.02,-hh*.14,ww*.47,hh*.64,0,hh);
-    c.closePath();c.fill();c.stroke();
-    c.beginPath();c.moveTo(-ww*.47,-hh*.45);c.quadraticCurveTo(0,-hh*.72,ww*.46,-hh*.42);
-    c.strokeStyle='#fff8dfad';c.lineWidth=Math.max(1,ww*.048);c.stroke();
-    if(ww>8){c.fillStyle='#342936';c.textAlign='center';c.textBaseline='middle';
-      c.font='bold '+Math.max(7,ww*.64)+'px Georgia,serif';c.fillText(marks[lane],0,0)}
+  function pluck(k,strength,y=88){
+    ring[k]=Math.max(ring[k],strength);contact[k]=1;goalX=stringX(k,y)+(k%2?1:-1)*2;
+    goalY=y;history.push({k,y,life:1});if(history.length>10)history.shift();
+  }
+  function draw(c,w,h,dt,m,reduce){
+    t+=dt;elapsed+=dt;nextSwitch+=dt;const soft=reduce?.44:1;
+    for(let i=0;i<6;i++){ring[i]*=Math.exp(-dt*(2.4+i*.23));contact[i]*=Math.exp(-dt*6)}
+    halo*=Math.exp(-dt*3.6);pressure*=Math.exp(-dt*4.0);
+    cadence=mix(cadence,.67-m.mid*.23-m.high*.14,1-Math.exp(-dt*3));
+    if(elapsed>=cadence){
+      elapsed%=cadence;const k=scores[phrase][step%8];step++;
+      pluck(k,.54+m.energy*.34,78+Math.sin(step*1.55)*11);
+      if(step%8===0){phrase=(phrase+1)%4;nextSwitch=0}
+    }
+    if(m.beat){
+      pressure=Math.max(pressure,m.beatStrength);halo=Math.max(halo,m.beatStrength);
+      const from=(step%2===0?0:5);brush={from,dir:from===0?1:-1,age:0,sent:0,count:3+(m.bass>.46?3:1)};
+      if(nextSwitch>1.9){phrase=(phrase+1+(m.high>.52?1:0))%4;nextSwitch=0}
+    }
+    if(brush){
+      brush.age+=dt;
+      while(brush.sent<brush.count&&brush.sent*.033<=brush.age){
+        const k=brush.from+brush.dir*brush.sent++;pluck(k,.68+m.bass*.3,82+brush.sent*1.8)
+      }if(brush.sent>=brush.count)brush=null;
+    }
+    pickX=mix(pickX,goalX,1-Math.exp(-dt*20));pickY=mix(pickY,goalY,1-Math.exp(-dt*12));
+    for(const e of history)e.life-=dt*1.6;history=history.filter(e=>e.life>0);
+    for(let i=0;i<3;i++){const target=fretY(voicing[phrase][i]+(m.mid>.62?2:1));chord[i]=mix(chord[i],target,1-Math.exp(-dt*5))}
+    c.drawImage(bed,0,0,w,h);c.save();pose(c);
+    const detail=m.detail?.bands;
+    if(halo>.012||m.bass>.03){
+      const a=halo*.26+m.bass*.12,sp=(1-halo)*9;
+      for(let i=0;i<2;i++)ellipse(c,0,66,35+sp+i*3.4,35+sp+i*3.4,null,'rgba(255,206,148,'+a*soft/(i+1)+')',1.3)
+    }
+    // Forty measured bins fan out along the marquetry. No signal, no spectrum.
+    if(detail){for(let j=0;j<40;j++){
+      const a=-Math.PI*.20+j/39*Math.PI*1.40,v=detail[j],r=38,rr=r+v*8.5*soft;
+      line(c,Math.cos(a)*r,66+Math.sin(a)*r,Math.cos(a)*rr,66+Math.sin(a)*rr,'rgba(248,221,167,'+(.18+.5*v)+')',1.4);
+    }}
+    // Six real vibrating strings. Aged wound bass wires and bright treble steel.
+    for(let k=0;k<6;k++){
+      const broad=k<2?m.bass:k<4?m.mid:m.high,drive=ring[k]*soft;
+      c.beginPath();for(let j=0;j<=35;j++){
+        const u=j/35,yy=-144+u*298,freq=detail?detail[Math.min(39,k*6+Math.floor(u*8))]:broad;
+        const amp=(drive*(3.4-k*.19)+freq*.9)*Math.sin(Math.PI*u),xx=stringX(k,yy)+amp*Math.sin(u*Math.PI*(3+(k%3))+t*(24+k*2));
+        if(j)c.lineTo(xx,yy);else c.moveTo(xx,yy)
+      }
+      c.strokeStyle=palette[k];c.lineWidth=1.13-k*.11+(.18*drive);c.stroke();
+      if(ring[k]>.12){c.strokeStyle='rgba(255,222,161,'+(.28*ring[k])+')';c.lineWidth=2.4;c.stroke()}
+    }
+    // Fretting pads slide to the next voiced shape, visually anchored to frets.
+    for(let j=0;j<3;j++){
+      const k=voices[j],yy=chord[j],xx=stringX(k,yy);
+      ellipse(c,xx+.45,yy+1.1,3.2,4,'#241c29a8');ellipse(c,xx,yy,2.6,3.4,'#9bb6a0','#f3dcaa',.65);
+      line(c,xx-.95,yy-1.4,xx+.45,yy-1.8,'#fff0c6',.65);
+    }
+    for(const e of history){
+      const xx=stringX(e.k,e.y),life=e.life;c.globalAlpha=life*.64*soft;
+      ellipse(c,xx,e.y,2+(1-life)*7.2,1.3+(1-life)*4.2,null,tint[e.k],.8)
+    }c.globalAlpha=1;
+    // The articulated plectrum has a fixed pivot, a sprung brass bridge and a
+    // tortoiseshell tip that actually crosses the glowing contact point.
+    const px=pickX,py=pickY+(1-Math.max(...contact))*4;
+    c.beginPath();c.moveTo(48,135);c.bezierCurveTo(43,108,24,py+14,px+3,py+2);
+    c.strokeStyle='#573f33';c.lineWidth=3.5;c.stroke();c.strokeStyle='#dbc291';c.lineWidth=1.5;c.stroke();
+    ellipse(c,48,135,3.7,3.7,'#b68b60','#ebd09e',.7);
+    c.save();c.translate(px,py);c.rotate(-.43+(px/19)*.19);
+    c.beginPath();c.moveTo(0,-1);c.bezierCurveTo(-3.2,4,-7.9,12,-6.1,14);c.bezierCurveTo(-2.1,17,5.2,16,7.1,12.8);c.bezierCurveTo(8.2,10.2,3.8,2,0,-1);
+    c.fillStyle='#c78451';c.fill();c.strokeStyle='#fce2a8';c.lineWidth=.9;c.stroke();
+    ellipse(c,0,10,1.4,1.8,'#5f4b43');c.restore();
+    // Bass warms the spruce, highs catch the brass rather than flashing the screen.
+    if(m.high>.015||pressure>.02)ellipse(c,48,135,2,2,'rgba(254,238,184,'+(.52*m.high+.20*pressure)+')');
     c.restore();
   }
-  function paint(c,f){
-    const {W:w,H:h,now,lead,notes,flashes,m,reduce}=f;c.globalAlpha=1;c.drawImage(bed,0,0,w,h);
-    const soft=reduce?.43:1,bar=y(1,h),hw=width(1,w)*.51;
-    // Measured spectrum rides the strings. 3-band packets never invent 40 bins.
-    c.lineCap='round';
-    for(let k=0;k<4;k++){
-      const broad=[m.bass,m.mid,m.mid,m.high][k];
-      c.beginPath();for(let j=0;j<=22;j++){
-        const u=j/22,q=m.detail?m.detail.bands[Math.min(39,Math.round(39*u))]:broad;
-        const bend=Math.sin(Math.PI*u)*Math.sin(j*1.1+k+now*.013)*(q*.9+flashes[k]*1.5+(f.held[k]?.48:0)+m.pulse*.6)*soft*Math.min(w*.012,6);
-        const xx=x(k,u,w)+bend,yy=y(u,h);if(!j)c.moveTo(xx,yy);else c.lineTo(xx,yy)
-      }
-      c.globalAlpha=.28+.48*broad+.22*flashes[k];c.strokeStyle=laneColour[k];c.lineWidth=.95+.8*m.pulse;c.stroke()
-    }c.globalAlpha=1;
-    // Target nut: the bottom tip of each pick meets this physical brass strip.
-    c.fillStyle='#110e1ad9';c.fillRect(w*.5-hw,bar-1,hw*2,8);
-    c.fillStyle='#d9b98c';c.fillRect(w*.5-hw,bar-2,hw*2,2.2);
-    for(let i=notes.length-1;i>=0;i--){
-      const n=notes[i],u=Math.min(1.13,1-(n.at-now)/lead);
-      if(u<-.025)continue;
-      const at=n.status==='holding'?1:Math.max(0,u),fy=y(at,h),ww=clamp(width(at,w)*.095,4,43),hh=clamp(h*(.011+.015*at),3,14);
-      if(n.chord){
-        const a=Math.log2(n.mask&-n.mask)|0,b=31-Math.clz32(n.mask);
-        c.lineWidth=Math.max(2,ww*.23);c.strokeStyle='#392c30';c.beginPath();c.moveTo(x(a,at,w),fy-hh*.3);c.lineTo(x(b,at,w),fy-hh*.3);c.stroke();
-        c.lineWidth=Math.max(1,ww*.12);c.strokeStyle='#f5db99';c.stroke()
-      }
-      for(let k=0;k<4;k++)if(n.mask&(1<<k)){
-        const fx=x(k,at,w);
-        if(n.hold){
-          const tail=clamp(1-(n.end-now)/lead,0,1),tx=x(k,tail,w),ty=y(tail,h),s=ww*.28;
-          c.globalAlpha=n.status==='holding'?.85:.52;
-          path(c,[[fx-s,fy],[tx-s*.6,ty],[tx+s*.6,ty],[fx+s,fy]],laneColour[k]);
-          c.globalAlpha=1;c.lineWidth=1.2;c.strokeStyle='#f7dec2';c.beginPath();c.moveTo(tx-s*.67,ty);c.lineTo(tx+s*.67,ty);c.stroke()
-        }
-        pick(c,fx,fy-hh,ww,hh,laneColour[k],k);
-      }
-    }
-    for(let k=0;k<4;k++){
-      const t=flashes[k]+(f.held[k]?.12:0);if(t<.02)continue;
-      const xx=x(k,1,w);c.globalAlpha=t*.62;c.strokeStyle=laneColour[k];c.lineWidth=1.4;
-      c.beginPath();c.ellipse(xx,bar,Math.min(30,w*.060)*(1+.25*(1-t)),3+4*t,0,0,TAU);c.stroke();
-      // A pluck travels back up its own string from the brass bridge.
-      const at=clamp(1-(1-clamp(flashes[k],0,1))*.26,.74,1),px=x(k,at,w),py=y(at,h);
-      c.globalAlpha=Math.min(.84,flashes[k]*.80)*soft;c.strokeStyle='#ffebc8';c.lineWidth=1.8;
-      c.beginPath();c.moveTo(px-3.3,py);c.quadraticCurveTo(px,py-3.4,px+3.3,py);c.stroke()
-    }c.globalAlpha=1;
+  function touch(x,y){
+    if(t-lastTouch<.12)return;lastTouch=t;const p=transform,xx=x-p.x,yy=y-p.y;
+    const lx=(xx*Math.cos(p.r)+yy*Math.sin(p.r))/p.s,ly=(-xx*Math.sin(p.r)+yy*Math.cos(p.r))/p.s;
+    if(ly<35||ly>146||Math.abs(lx)>60)return;const k=cap(Math.round(lx/(5.2)+2.5),0,5);pluck(k,.95,cap(ly,51,125))
   }
-  window.openLaneInstrument({practiceBpm:100,sweep:true,wrongKey:false,
-    autoHint:'Đàn tự gảy và giữ dây theo bài. Chọn Chơi tay để vào đàn.',
-    hint:'Gõ, quét hai dây cho hợp âm hoặc giữ nốt có đuôi.',
-    pattern(index){
-      const t=((index%16)+16)%16,lane=riff[t];
-      if(t===3||t===11){const left=Math.min(2,lane);return {mask:3<<left}}
-      return {mask:1<<lane,beats:t===5||t===13?.82:0};
-    },laneAt(px,py,w,h){
-      if(py<h*.13)return -1;
-      const u=clamp(Math.pow(Math.max(0,(py/h-.115)/.653),1/1.45),0,1),ww=width(u,w),v=(px-w*.5)/ww+.5;
-      return v<0||v>=1?-1:Math.floor(v*4)
-    },paint,refit:bedArt});
+  window.FjordRecital.mount({size,draw,touch});
 })();

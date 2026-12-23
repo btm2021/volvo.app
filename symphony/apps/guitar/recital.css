@@ -1,0 +1,15 @@
+/* A stage, not a waiting room. The shared player owns its own layout and transport. */
+body.recital{--stage-foot:0px;--top:clamp(53px,7.5vh,74px);color:var(--ink,#f9e5c5);background:var(--paper,#29272c)}
+body.recital.recitalMusic:not(.cinema){--stage-foot:calc(var(--dock,0px) + max(10px,env(safe-area-inset-bottom)))}
+.recital .recitalHead{position:fixed;top:0;left:0;right:0;height:var(--top);display:flex;gap:7px;padding:4px max(12px,3.8vw);background:var(--header,transparent);color:var(--ink,#fae4c9)}
+.recitalHead strong{font:500 clamp(22px,4.5vw,31px)/1.05 Georgia,serif;letter-spacing:-.045em}
+.recitalHead a,.recitalHead button{color:inherit;background:var(--chip,#ffffff16);min-height:40px;min-width:40px;border:1px solid var(--edge,#fff2);border-radius:50%;padding:4px}
+.recitalHead #recitalMusic{border-radius:30px;padding:4px 13px;font-size:13px;letter-spacing:.01em}
+.recitalHead #recitalMusic[aria-expanded=true]{border-color:currentColor}
+#recitalStage{position:fixed;inset:var(--top) 0 var(--stage-foot);isolation:isolate;overflow:hidden}
+#recitalCanvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:manipulation}
+.recital .parked{position:fixed;z-index:2;bottom:calc(var(--stage-foot) + max(4px,env(safe-area-inset-bottom)));right:max(10px,2vw);pointer-events:none;font:500 10px/1.25 system-ui;color:var(--foot,#d4c5ae);opacity:.86}
+.recital:not(.recitalMusic) #deck,.recital.cinema #deck{display:none}
+.recital #deck :is(#tempo,#outputMix){display:none!important}
+.recital .recitalHead :focus-visible{outline:2px solid currentColor;outline-offset:2px}
+@media(max-height:410px){body.recital{--top:43px}.recitalHead strong{font-size:21px}.recitalHead a,.recitalHead button{min-height:36px;min-width:36px}.recital .parked{font-size:9px}}
