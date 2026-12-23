@@ -46,7 +46,7 @@ find('#full').onclick=async()=>{
 };
 for(const event of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(event,sync);
 document.addEventListener('fullscreenerror',()=>notice('Trình duyệt không cho phép toàn màn hình.'));
-const pages=Object.fromEntries(['dash','drums','rhythm-fight','guitar','dance','orbit','symphony','bricks','defense','race','city','aquarium','koi','snake','blocks','pinball','garden','constellation','rain','prism'].map(id=>[id,'symphony/index.html?app='+id]));
+const pages=Object.fromEntries(['dash','drums','rhythm-fight','guitar','dance','orbit','tiles','symphony','bricks','defense','race','city','aquarium','koi','snake','blocks','pinball','garden','constellation','rain','prism'].map(id=>[id,'symphony/index.html?app='+id]));
 const standalone=id=>id in pages;
 function grid(ids){
   const tiles=ids.map(id=>`<a class="tile" href="${standalone(id)?fresh(pages[id]):'#'+id}">${appIcon(id)}<span>${apps[id][0]}</span></a>`);
