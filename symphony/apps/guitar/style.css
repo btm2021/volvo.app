@@ -1,0 +1,10 @@
+body{--accent:#f1bd77;background:radial-gradient(ellipse at 60% 25%,#482d30,#201a22 48%,#100e15);color:#ffe8ce}
+header strong,.laneHero h1{font-family:Georgia,'Times New Roman',serif;font-weight:500}
+#laneHud small{color:#d0a890}#laneHud>div:first-child small{text-transform:uppercase;letter-spacing:.14em}
+#laneHud #laneScore{color:#f9ca89}
+#laneStage{background:#1c1820;border:1px solid #f4c38a4b;box-shadow:0 16px 38px #0d0b1366}
+#laneKeys{gap:clamp(2px,.9vw,9px);--key-left:12%}
+#laneKeys button{--trim:#e59580;display:flex;flex-direction:column;gap:1px;color:#ffe9ca;font-family:Georgia,serif;background:linear-gradient(#4c3940,#211d2c);border:1px solid #a6837299;border-top:3px solid var(--trim);border-radius:5px 5px 14px 14px;box-shadow:inset 0 0 10px #241a24,0 3px 0 #130f19}
+#laneKeys button:nth-child(2){--trim:#85c2b6}#laneKeys button:nth-child(3){--trim:#e7bc78}#laneKeys button:nth-child(4){--trim:#b4a6d9}
+#laneKeys button[data-down=true]{color:#181822;background:var(--trim)}
+#laneTools button{background:#342b34;color:#f4d3ac}

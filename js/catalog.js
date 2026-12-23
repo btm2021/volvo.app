@@ -1,6 +1,6 @@
 // External destinations are data only. Local tools register a mount function by ID.
 const groups = {
-  beat:['Beat Feel','≋',['dash','drums','rhythm-fight','symphony','bricks','defense','race','city','aquarium','koi','snake','blocks','pinball','garden','constellation','rain','prism']],
+  beat:['Beat Feel','≋',['dash','drums','rhythm-fight','guitar','symphony','bricks','defense','race','city','aquarium','koi','snake','blocks','pinball','garden','constellation','rain','prism']],
   games:['Trò chơi','✥',['pairs','xo','lights','order','react','math','dice','sequence','merge']],
   movies:['Xem phim','▶',{'FPT Play':'fptplay.vn','VieON':'vieon.vn','Galaxy Play':'galaxyplay.vn','Netflix':'www.netflix.com','Prime Video':'www.primevideo.com','YouTube':'www.youtube.com','VTVgo':'vtvgo.vn','TV360':'tv360.vn'}],
   news:['Đọc báo','▤',{'VnExpress':'vnexpress.net','Tuổi Trẻ':'tuoitre.vn','Dân trí':'dantri.com.vn','Thanh Niên':'thanhnien.vn','VietNamNet':'vietnamnet.vn','VTV':'vtv.vn','Tinh tế':'tinhte.vn','AutoPro':'autopro.com.vn','Báo Mới':'baomoi.com','Thể thao 247':'thethao247.vn'}],
@@ -13,7 +13,7 @@ const groups = {
 const labels={
   prism:['Prism','♫'],symphony:['Symphony','✦'],bricks:['Gạch Nhịp','▦'],defense:['Thủ Thành','♜'],
   race:['Đua Đêm','⇈'],city:['Phố Nhịp','▥'],aquarium:['Bể Cá Đêm','≈'],koi:['Hồ Koi','鯉'],snake:['Rắn Neon','∿'],blocks:['Xếp Khối Rơi','▚'],pinball:['Bàn Bi Nảy','●'],
-  dash:['Vượt Nhịp','▲'],drums:['Trống Đối Đáp','◉'],'rhythm-fight':['Đấu Nhịp','✹'],
+  dash:['Vượt Nhịp','▲'],drums:['Trống Đối Đáp','◉'],'rhythm-fight':['Đấu Nhịp','✹'],guitar:['Dây Đàn','♫'],
   garden:['Vườn Nhịp','❋'],constellation:['Tinh Vân','✧'],rain:['Mưa Nhạc','≋'],
   pairs:['Tìm cặp','◆'],xo:['Cờ X/O','×○'],lights:['Tắt đèn','☀'],order:['Nhanh tay','12'],
   react:['Phản xạ','ϟ'],math:['Tính nhanh','±'],dice:['Xúc xắc','⚄'],sequence:['Nhớ màu','◈'],merge:['Ghép số','2ⁿ'],
