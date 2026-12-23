@@ -159,6 +159,85 @@
       c.globalAlpha=.44+.55*hit;line(c,x-r,y-2.4,x+r,y-2.4,'#fff2c4',1.2+2.8*hit);c.globalAlpha=1;}
     line(c,g.left,g.bottom+h*.14,g.left+g.width,g.bottom+h*.14,'#768dc557',.9);
   }
+  const wordInk={Perfect:'#ffdf9e',Great:'#c7e4ff',Good:'#adf6e0',Miss:'#deacb6'};
+  function glint(c,x,y,r){
+    c.moveTo(x,y-r);c.lineTo(x+r*.25,y-r*.23);c.lineTo(x+r*.86,y);c.lineTo(x+r*.23,y+r*.21);
+    c.lineTo(x,y+r);c.lineTo(x-r*.23,y+r*.21);c.lineTo(x-r*.86,y);c.lineTo(x-r*.25,y-r*.23);c.closePath();
+  }
+  function quaver(c,x,y,r,lean,col,ink,a){
+    c.save();c.translate(x,y);c.rotate(lean);c.globalAlpha=a;
+    c.fillStyle=col;c.beginPath();c.ellipse(-r*.17,r*.72,r*.69,r*.43,-.39,0,TAU);c.fill();
+    c.strokeStyle=ink;c.lineWidth=Math.max(1.25,r*.22);c.beginPath();c.moveTo(r*.39,r*.61);c.lineTo(r*.39,-r*1.27);
+    c.bezierCurveTo(r*.47,-r*.94,r*1.14,-r*.76,r*.91,-r*.21);c.stroke();c.restore();
+  }
+  function hitEffects(c,s,v,section){
+    const list=s.hitFx;if(!list?.length)return;
+    const g=G,quiet=s.reduce,soft=quiet?.48:1,n=list.length,first=Math.max(0,n-8),col=sets[section],bins=v.bands?.length===40?v.bands:null;
+    c.save();c.lineJoin='round';c.lineCap='round';
+    for(let i=first;i<n;i++){
+      const e=list[i],k=e.lane,t=cap(e.age/Math.max(.01,e.life)),tail=1-t;
+      if(tail<.035||k<0||k>3||e.grade==='Miss')continue;
+      const b=cap(e.fft?.[0]??0),m=cap(e.fft?.[1]??0),h=cap(e.fft?.[2]??0),p=cap(e.power??.3);
+      const accent=e.kind==='accent',vel=accent?cap(.42+.55*p):cap(.12+.35*p+.20*Math.max(b,m,h)),seq=Number.isFinite(e.id)?e.id:k*7+i;
+      const x=edge(k+.5,1),y=g.strike-3,wing=(k===0?1:k===3?-1:seq%2?1:-1);
+      const role=e.band==='bass'?0:e.band==='mid'?1:2,ambient=mix(.50,1,vel),sw=soft*g.lane;
+      const dist=Math.min(g.h*.24,1.22*g.lane)*soft,air=1-tail*tail,offset=.043*sw*wing;
+      // Short contact stamp: bass spreads out, then dissipates; it doesn't
+      // replace the large measured kick already moving across the whole runway.
+      if(t<.63){const f=t/.63,wh=(.068+f*(.19+.17*b+.06*vel))*sw;
+        c.strokeStyle=role===0&&accent?'#ffe9aa':col[k];c.lineWidth=.8+1.6*(1-f)*vel;
+        c.globalAlpha=(1-f)*(.40+.55*vel);c.beginPath();c.ellipse(x,y,Math.max(2,wh),Math.max(1,wh*(.21+.11*b)),0,0,TAU);c.stroke();
+        if(t<.23)bloom(c,k,x,y,sw*(.22+.24*vel),Math.max(4,sw*(.045+.06*vel)),(1-t/.23)*(.26+.30*vel));
+      }
+      // Each note is thrown up and away from its own key. Strong measured
+      // attacks add a second voice; no input still leaves a small contact.
+      const voices=quiet?1:accent?2:1;
+      for(let j=0;j<voices;j++){
+        const dir=wing*(j?-1:1),local=cap((t-.035*j)/(1-.035*j)),u=1-(1-local)*(1-local);
+        const sb=bins?cap(bins[(k*9+j*11+(seq%5+5)%5)%40]):0;
+        const dx=sw*(.11+.17*vel+.24*m+.058*sb)*(j?.74:1),dy=dist*(.34+.33*vel+.18*b+.22*h+.11*sb)*(j?.79:1);
+        const bend=sw*(.025+.13*m)*dir,atX=a=>x+offset+dir*dx*a+bend*Math.sin(a*PI),atY=a=>y-dy*a;
+        const X=atX(u),Y=atY(u),behind=cap(u-(.12+.20*vel)),middle=(u+behind)*.5;
+        c.strokeStyle=col[k];c.lineWidth=.9+1.8*vel;c.globalAlpha=tail*ambient*(j?.42:.68);
+        c.beginPath();c.moveTo(atX(behind),atY(behind));c.quadraticCurveTo(atX(middle),atY(middle),X,Y);c.stroke();
+        const r=Math.max(2.5,Math.min(9.8,sw*(.025+.020*vel+.009*sb)))*(.95+.11*Math.sin(local*PI));
+        quaver(c,X,Y,r,-dir*(.17+.30*u),j?'#f4f5ff':col[k],j?col[k]:'#fff7e8',cap(tail*1.75)*(.60+.39*vel));
+      }
+      if(!quiet&&(h>.09||accent)){
+        // Sample actual detail where available; three-band hosts use only
+        // measured high level. Identical hits therefore do not draw a fake EQ.
+        c.fillStyle=accent&&role===0?'#ffe9be':'#eaf5ff';c.globalAlpha=tail*(.27+.58*h+.12*vel);c.beginPath();
+        const count=accent?5:3;
+        for(let j=0;j<count;j++){
+          const sb=bins?cap(bins[(22+(j*3+k*2+seq%4+4)%18)]):h;
+          const direction=j%2?-1:1,f=(j+1)/(count+1),fan=direction*(.11+.31*f+.13*sb)*sw;
+          const X=x+fan*air,Y=y-dist*(.11+.21*(1-f)+.24*h+.12*sb)*air;
+          glint(c,X,Y,Math.max(1.0,sw*(.011+.012*sb))*(.55+.45*tail));
+        }c.fill();
+      }
+    }
+    // At most two recent words, and at most one per lane. The renderer never
+    // assigns a grade to a free music accent or guesses another tap's timing.
+    let mask=0,words=0;
+    for(let i=n-1;i>=0&&words<2;i--){
+      const e=list[i],k=e.lane;if(!e.grade||k<0||k>3||(mask&(1<<k)))continue;
+      const t=cap(e.age/Math.max(.01,e.life));if(t>.94)continue;
+      const ink=wordInk[e.grade];if(!ink)continue;
+      mask|=1<<k;words++;const u=1-(1-t)*(1-t),miss=e.grade==='Miss',win=e.grade==='Perfect';
+      const swell=quiet?1:(.94+.11*Math.min(t/.11,1)-.05*Math.min(Math.max(t-.11,0)/.30,1));
+      const px=Math.max(11,Math.min(34,g.lane*.203,g.h*.046))*(win?1.05:miss?.90:.99)*swell;
+      // Only two labels can be visible. Draw their glyphs in the final context,
+      // without canvas cache clipping or renderer-specific numeric weight syntax.
+      c.font='bold italic '+px.toFixed(1)+'px Arial, sans-serif';c.textAlign='center';c.textBaseline='alphabetic';
+      const width=Math.min(g.lane*.95,c.measureText(e.grade).width),X=cap(edge(k+.5,1)+(k<2?1:-1)*g.lane*.045*u,width*.5+4,g.w-width*.5-4);
+      const Y=g.strike-Math.max(8,Math.min(g.h*.042,g.lane*.24))-u*Math.min(g.h*.094,g.lane*.62)*soft;
+      c.globalAlpha=cap((1-t)/.29)*(miss?.88:1);c.lineJoin='round';c.lineWidth=Math.max(2,px*.14);
+      c.strokeStyle='#0b1029';c.fillStyle=ink;c.strokeText(e.grade,X,Y,g.lane*.95);c.fillText(e.grade,X,Y,g.lane*.95);
+      c.globalAlpha*=.73;c.strokeStyle=ink;c.lineWidth=Math.max(.7,px*.038);c.beginPath();
+      c.moveTo(X-width*.29,Y+px*.14);c.quadraticCurveTo(X+width*.01,Y+px*.16,X+width*.28,Y+px*.065);c.stroke();
+    }
+    c.restore();
+  }
   const paletteFace=['#34788d','#3d548b','#645187','#854d79'];
   function paint(c,s){if(!G)return;const g=G,m=s.m||{},v=s.viz||{bass:m.bass||0,mid:m.mid||0,high:m.high||0,energy:m.energy||0,
       pulse:s.pulse||m.pulse||0,midPulse:m.midAttack||0,highPulse:m.shimmer||m.highAttack||0,bands:m.detail?.bands||null};
@@ -170,7 +249,7 @@
     for(let i=s.notes.length-1;i>=0;i--)tile(c,s.notes[i],s,section,soft);c.restore();keybed(c,s,v,section,soft);
     for(const mot of s.motes||[]){const f=cap(mot.age/mot.life);if(f>=1)continue;const x=edge(mot.lane+.5,1)+g.lane*(mot.x+.91*mot.drift*f*soft),y=g.strike-3-Math.sin(f*PI*.72)*mot.height*g.h*.13*soft,r=Math.min(3.6,Math.max(1.0,g.lane*.022))*(1-.65*f);
       c.globalAlpha=(1-f)*cap(mot.opacity);plate(c,[x-r,y,x,y-r*1.7,x+r,y,x,y+r*1.7],sets[section][mot.lane]);}
-    c.globalAlpha=1;c.restore();
+    c.globalAlpha=1;hitEffects(c,s,v,section);c.restore();
   }
   function laneAt(x,y){if(!G)return -1;const Y=y-G.lift;if(Y<G.top-4||Y>G.bottom+Math.max(5,G.depth*.15))return -1;
     const p=cap((Y-G.top)/G.span),k=(x-G.cx)/(2*half(p))+.5;return k>=0&&k<1?Math.floor(k*4):-1}
