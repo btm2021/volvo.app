@@ -60,6 +60,11 @@ function route(){
   cleanup?.();
   cleanup=null;
   const id=location.hash.slice(1);
+  // Built-in games open immediately. Render the cover behind the heading, without a splash delay.
+  const isGame=groups.games[2].includes(id);
+  document.body.classList.toggle('mini-game',isGame);
+  if(isGame) document.body.style.setProperty('--cover','url("'+fresh('art/games/'+id+'-cover.svg')+'")');
+  else document.body.style.removeProperty('--cover');
   const known=Object.prototype.hasOwnProperty.call(apps,id);
   document.body.classList.toggle('launcher',!known || Array.isArray(apps[id]?.[2]));
   find('#home').hidden=!known;

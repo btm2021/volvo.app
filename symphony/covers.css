@@ -1,0 +1,20 @@
+/* The poster sits above a running game. It never delays a tap or covers the controls after launch. */
+#welcomeOverlay{
+  background:linear-gradient(180deg,#04091d52 0%,transparent 18%,transparent 31%,#061322d9 56%,#061322 69%),
+             var(--game-cover) center top / max(100%, 77vh) auto no-repeat #061322 !important
+}
+#welcomeOverlay .hero{width:min(100%,580px);padding:76px clamp(22px,5vw,48px) max(4vh,env(safe-area-inset-bottom));text-shadow:0 2px 10px #02051080}
+#welcomeOverlay h1{font-size:clamp(40px,min(10vw,7vh),76px)}
+#welcomeOverlay .hero p{font-size:clamp(15px,2vh,19px);margin:12px 0 18px}
+#welcomeOverlay #startChill{width:100%;border-radius:20px;box-shadow:inset 0 1px 1px #fff5}
+#welcomeOverlay small{margin-top:12px}
+#stage{background:var(--game-cover) center/cover no-repeat #080a11}
+@media(min-aspect-ratio:9/10){
+  #welcomeOverlay{
+    background:linear-gradient(90deg,#061322 0%,#061322f7 35%,#06132280 50%,transparent 68%),
+               var(--game-cover) right center / max(62vw,106vh) auto no-repeat #061322 !important
+  }
+  #welcomeOverlay .hero{width:min(52%,610px);margin:auto auto auto 0;padding:74px 2vw 20px 5vw}
+  #welcomeOverlay h1{font-size:clamp(36px,5.2vw,66px)}
+}
+@media(max-height:480px){#welcomeOverlay .hero p{margin:8px 0;font-size:14px}#welcomeOverlay .eyebrow{display:none}}

@@ -10,6 +10,14 @@
   const script=src=>'<script src="'+src+'"><\/script>';
   window.beatFeel={app({title,css,html,scripts}){
     document.title=title;
+    // Pinball has its own live cabinet presentation.
+    if(["symphony","bricks","defense","race","city","aquarium","koi","snake","blocks","prism"].includes(id)){
+      const cover='../art/games/'+id+'-cover.svg';
+      const link=document.createElement('link');
+      link.rel='preload';link.as='image';link.href=cover;document.head.append(link);
+      document.documentElement.style.setProperty('--game-cover','url("'+cover+'")');
+      css=[...css,'covers.css?v=1'];
+    }
     // Start fetching independent scripts together while preserving execution order.
     if(id==='koi') for(const src of scripts){
       const link=document.createElement('link');

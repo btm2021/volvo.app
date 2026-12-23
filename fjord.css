@@ -72,3 +72,16 @@ body.embedded{min-height:100vh;min-height:100dvh;overscroll-behavior:contain}
 .native-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:20px auto}
 .native-actions button{flex:1;padding:8px;max-width:200px;background:#131930ce}
 @media(max-width:340px){.embedded nav button,.embedded #home{padding:6px;font-size:15px}.embedded .apps{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+.game-art{border-radius:23%;aspect-ratio:1;box-shadow:inset 0 1px 0 #fff4}
+.mini-game main>h1{
+  display:flex;align-items:center;position:relative;isolation:isolate;
+  margin:0 auto 14px;max-width:760px;min-height:clamp(90px,16vh,184px);padding:12px 6%;
+  overflow:hidden;border-radius:24px;background:#132638;
+  font-size:clamp(24px,5vw,44px);text-shadow:0 2px 7px #0006
+}
+.mini-game main>h1::after{
+  content:"";position:absolute;z-index:-1;inset:0 0 0 auto;width:min(55%, 30vh);
+  background:linear-gradient(90deg,#132638,transparent 23%),var(--cover) center 42%/cover no-repeat
+}
+@media(max-height:560px){.mini-game main>h1{min-height:58px;padding-block:5px;margin-bottom:4px}.mini-game .row{margin:5px 0}}
