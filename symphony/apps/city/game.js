@@ -1,741 +1,253 @@
-// Phố Nhịp: a city that builds itself floor by floor to the music.
-// Markup lives in app.js next to this file.
+// Phố Nhịp: dispatch the night train to the station printed on each ticket.
+// All three frequency responses come from the same fresh native sample per frame.
 (() => {
+  'use strict';
   const $ = id => document.getElementById(id);
-  const canvas = $('gameCanvas'), screen = canvas.getContext('2d');
-  // The two far rows hold most of the windows: they are cached and repainted a few times a second.
-  const rows = document.createElement('canvas'), rc = rows.getContext('2d');
-  let ctx = screen, rowsAge = 99, rowsDrops = -1;
-
-  $('welcomeOverlay').style.background = 'linear-gradient(transparent 25%,#060c18e6 75%)';
-
-  window.startChillMode = () => {
-    document.body.classList.add('chill');
-    $('deck').hidden = false;
-    $('welcomeOverlay').style.display = 'none';
-    relayout();
+  const canvas = $('gameCanvas'), ctx = canvas.getContext('2d');
+  const clamp = (v, lo=0, hi=1) => Math.max(lo, Math.min(hi, v));
+  const lerp = (a,b,t) => a+(b-a)*t;
+  const smooth = t => { t=clamp(t); return t*t*(3-2*t); };
+  const TAU=Math.PI*2, GATE=.48, PARK=.992, CLEAR=6, FONT='system-ui, sans-serif';
+  const stations=[
+    {name:'Bến Sông', mark:'●', color:'#60e5ce'}, {name:'Phố Sách', mark:'■', color:'#f6bd6f'},
+    {name:'Chợ Đêm', mark:'◆', color:'#ffa0be'}, {name:'Vườn Sao', mark:'✦', color:'#b9b2ff'},
+    {name:'Cầu Mây', mark:'▲', color:'#83dffc'}, {name:'Tháp Đồng', mark:'⬢', color:'#e4da87'}
+  ];
+  const districts=[['Bờ sông','#122d42','#76c8c4'],['Phố cảng','#352d4c','#f3a572'],['Vườn đêm','#18383c','#8cd4a0']];
+  const tones=['#52e4d0','#ffa67c','#daa2ff'];
+  const btns=[$('ctLeft'),$('ctRight')], reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const band=[0,0,0], targetBand=[0,0,0];
+  let W=1,H=1,D=1, horizon=0, near=0, clock=0, lastFrame=0, raf=0;
+  let active=false, paused=false, automatic=false, music=false, live=false;
+  let round=0, delivered=0, score=0, combo=0, record=0, lastTarget=-1;
+  let paths=[], dest=0, chosen=-1, locked=false, progress=0, waiting=false, dwell=0;
+  let peak=0, shock=0, foil=0, nextHigh=0, highWas=false, lastHUD=0;
+  let stamped=false, beatAt=-Infinity, stampTry=-Infinity;
+  const marks=[], dust=[], MAX_DUST=48;
+  try {record=Math.max(0,Number(localStorage.getItem('fjord.city.line.best.v1'))||0);} catch {}
+  const ticket=()=>stations[paths[dest]], district=()=>districts[Math.floor(delivered/CLEAR)%districts.length];
+  const message = txt => {if($('ctFeedback').textContent!==txt) $('ctFeedback').textContent=txt;};
+  const pill=(el,on)=>el.setAttribute('aria-pressed',String(on));
+  function drawHUD(){
+    $('ctTarget').textContent=ticket().mark+' '+ticket().name;
+    $('ctNum').textContent=String(round).padStart(3,'0');
+    $('ctLeg').textContent=district()[0]+' · '+(delivered%CLEAR)+'/'+CLEAR+' vé';
+    $('ctScore').textContent=score+' điểm';$('ctRecord').textContent='Kỷ lục '+record;
+    for(let i=0;i<2;i++){
+      const s=stations[paths[i]], b=btns[i]; b.querySelector('b').textContent=s.mark+' '+s.name;
+      b.style.setProperty('--line',s.color);pill(b,chosen===i);
+      const punch=locked&&i===chosen&&chosen===dest&&dwell<=0;
+      b.querySelector('small').textContent=punch?(stamped?'VÉ ĐÃ BẤM':'BẤM VÉ THEO BASS'):(i?'GHI PHẢI ↗':'↖ GHI TRÁI');
+      b.disabled=paused||automatic||(locked&&(!punch||stamped));
+    }
+    pill($('ctAuto'),automatic);$('ctAuto').textContent=automatic?'Tự lái: bật':'Tự lái: tắt';
+    pill($('ctPause'),paused);$('ctPause').textContent=paused?'Đi tiếp':'Tạm dừng';
+  }
+  function newTicket(){
+    round++; let a=(Math.random()*stations.length)|0;
+    if(a===lastTarget)a=(a+1+Math.floor(Math.random()*(stations.length-1)))%stations.length;
+    const b=(a+1+Math.floor(Math.random()*(stations.length-1)))%stations.length;
+    lastTarget=a;dest=Math.random()<.5?0:1;paths=dest?[b,a]:[a,b];
+    progress=0;chosen=-1;locked=false;waiting=false;dwell=0;foil=0;nextHigh=0;highWas=false;stamped=false;stampTry=-Infinity;
+    message(automatic?'Tự lái đang đọc vé…':'Chọn ga trùng với vé. Có thể đổi trước ngã rẽ.');drawHUD();
+  }
+  function choose(i){
+    if(!active||paused||locked||i<0||i>1)return;
+    chosen=i;waiting=false;message('Đã chọn '+stations[paths[i]].name+' · '+(i?'ghi phải':'ghi trái'));drawHUD();
+  }
+  function dispatch(i){
+    if(!active||automatic||paused||music||dwell>0)return;
+    if(!locked){choose(i);return;}
+    if(i!==chosen||chosen!==dest||stamped)return;
+    const now=performance.now();
+    if(now-stampTry<320)return;
+    stampTry=now;
+    if(live&&now-beatAt>=0&&now-beatAt<=250){
+      stamped=true;message('Đóng dấu đúng nhịp! +4 khi đến ga.');drawHUD();
+    }else message(live?'Chờ viền vé sáng theo tiếng trầm rồi bấm.':'Chưa có phổ âm. Đúng ga vẫn nhận đủ điểm.');
+  }
+  function arrive(){
+    progress=1;dwell=1.75;
+    if(chosen===dest){
+      combo++;delivered++;
+      const bonus=foil>=.998?5:0, points=10+Math.min(5,combo-1)+bonus+(stamped?4:0);score+=points;
+      if(score>record){record=score;try{localStorage.setItem('fjord.city.line.best.v1',String(record));}catch{}}
+      message(delivered%CLEAR===0?'Mở tuyến '+district()[0]+' · +'+points+' điểm':'Đúng ga! +'+points+' điểm'+(bonus?' · Vé ánh kim':'')+(combo>1?' · Chuỗi '+combo:''));
+    }else{combo=0;message('Lỡ ga '+ticket().name+'. Vé tiếp theo ở phía trước.');}
+    drawHUD();
+  }
+  function showMusic(on){
+    music=on;document.body.classList.remove('cinema');document.body.classList.toggle('city-player',on);
+    $('deck').hidden=!on;$('cityMusic').setAttribute('aria-expanded',String(on));$('cityMusic').textContent=on?'Về tuyến':'Nhạc';
+    measure();
+  }
+  window.startChillMode=()=>{
+    if(active)return;active=true;document.body.classList.add('chill');$('welcomeOverlay').hidden=true;
+    $('cityHud').hidden=$('cityConsole').hidden=$('cityMusic').hidden=false;
+    newTicket();showMusic(false);measure();schedule();
   };
-  canvas.addEventListener('click', () => {
-    if (document.body.classList.contains('chill')) document.body.classList.toggle('cinema');
-    relayout();
+  $('cityMusic').onclick=()=>showMusic(!music);
+  // Shared player hide normally enters cinema. Keep the dispatch controls accessible.
+  $('hide').addEventListener('click',()=>showMusic(false));
+  $('ctAuto').onclick=()=>{automatic=!automatic;if(automatic&&!locked)choose(dest);drawHUD();};
+  $('ctPause').onclick=()=>{paused=!paused;drawHUD();message(paused?'Đã dừng tàu.':locked?'Tàu đang vào ga.':'Chọn hướng trên vé.');};
+  btns.forEach((b,i)=>b.onclick=()=>dispatch(i));
+  canvas.addEventListener('pointerup',e=>{
+    if(!active)return;if(music){showMusic(false);return;}
+    if(!automatic&&e.clientY>=horizon-38)dispatch(e.clientX<W/2?0:1);
   });
-
-  // ---------- state ----------
-  const rand = (a, b) => a + Math.random() * (b - a);
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const pick = a => a[Math.floor(Math.random() * a.length)];
-  const hash = n => { const s = Math.sin(n) * 43758.5453; return s - Math.floor(s); };
-  const TAU = Math.PI * 2;
-  // hue: sky, bld: building bodies, win: window colour for bass / mid / high, warm: horizon colour.
-  const THEMES = [
-    { name: 'Đêm Cực Quang', hue: 222, bld: 214, win: [172, 205, 278], warm: 190, roofs: ['spire', 'step', 'flat', 'tank'] },
-    { name: 'Hoàng Hôn San Hô', hue: 255, bld: 338, win: [24, 48, 340], warm: 14, roofs: ['gable', 'gable', 'dome', 'flat'] },
-    { name: 'Phố Ngọc', hue: 196, bld: 168, win: [48, 150, 182], warm: 80, roofs: ['gable', 'garden', 'garden', 'step'] },
-    { name: 'Tím Mộng', hue: 268, bld: 260, win: [318, 270, 205], warm: 315, roofs: ['dome', 'spire', 'garden', 'flat'] },
-    { name: 'Băng Giá', hue: 208, bld: 205, win: [196, 222, 160], warm: 210, roofs: ['step', 'spire', 'tank', 'flat'] }
-  ];
-  // Five districts from left to right, and the order in which they are built.
-  const DISTRICTS = [
-    { name: 'Bến Sông', mark: 'light', title: 'Hải Đăng', high: 17, back: 12, mid: 10, low: 3 },
-    { name: 'Phố Cổ', mark: 'clock', title: 'Tháp Đồng Hồ', high: 20, back: 15, mid: 12, low: 4 },
-    { name: 'Trung Tâm', mark: 'lotus', title: 'Tháp Sen', high: 30, back: 24, mid: 19, low: 4 },
-    { name: 'Chợ Đêm', mark: 'wheel', title: 'Vòng Quay Ánh Sáng', high: 15, back: 16, mid: 12, low: 2 },
-    { name: 'Công Nghệ', mark: 'radio', title: 'Tháp Phát Sóng', high: 26, back: 18, mid: 15, low: 4 }
-  ];
-  const ORDER = [2, 1, 3, 0, 4];
-  const SHOW = 18, FADE = 2.2, MAX_PARTS = 200;
-
-  let vw = 0, vh = 0, field = { x: 0, y: 0, w: 768, h: 780 };
-  let cityNo = 0, theme = THEMES[0], lots = [], queue = [], sites = [], total = 1, built = 0;
-  let phase = 'build', phaseTime = 0, fadeIn = 0, district = 2, budget = 1, sinceDrop = 0, nextSite = 0;
-  let parts = [], rockets = [], cars = [], stars = [], banner = { text: '', sub: '', t: 0 };
-  let time = 0, day = .8, bass = 0, mid = 0, high = 0, energy = 0, flash = 0, wave = 9, aurora = 0;
-  let fireCooldown = 0, carCooldown = 0, frameNo = 0, drops = 0, fired = 0;
-
-  // ---------- layout ----------
-  function area() {
-    const top = 0;
-    const bottom = vh;
-    return { x: 0, y: top, w: vw, h: Math.max(200, bottom - top) };
+  document.addEventListener('keydown',e=>{
+    if(!active||music||automatic||e.repeat||document.querySelector('dialog[open]')||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
+    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();dispatch(Number(e.key==='ArrowRight'));}
+  });
+  // The shared BPM fallback returns {beat,pulse} only. Never turn it into fake FFT bands.
+  function listen(dt){
+    const s=window.rhythm?.sample()||{};
+    const measured=Number.isFinite(s.bass)&&Number.isFinite(s.mid)&&Number.isFinite(s.high);
+    targetBand[0]=measured?clamp(s.bass):0;targetBand[1]=measured?clamp(s.mid):0;targetBand[2]=measured?clamp(s.high):0;
+    live=measured&&Math.max(...targetBand)>.008;
+    for(let i=0;i<3;i++)band[i]=lerp(band[i],targetBand[i],1-Math.exp(-dt*(targetBand[i]>band[i]?19:5.5)));
+    peak=Math.max(0,peak-dt*2.6);shock=Math.max(0,shock-dt*1.7);
+    if(live&&s.beat){peak=1;shock=1;beatAt=performance.now();}
+    const ready=live&&locked&&dwell<=0&&chosen===dest&&!stamped&&!automatic&&!paused&&performance.now()-beatAt<=250;
+    $('cityConsole').classList.toggle('ct-stamp-ready',ready);
+    if(clock-lastHUD>.18){lastHUD=clock;const label=live?'FFT · Ba dải đang phát':'Không có phổ · Tàu chạy đều';
+      if($('ctSignal').textContent!==label){$('ctSignal').textContent=label;$('ctSignal').dataset.live=String(live);}}
   }
-  function relayout() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    if (vw !== canvas.clientWidth || vh !== canvas.clientHeight) {
-      vw = canvas.clientWidth; vh = canvas.clientHeight;
-      canvas.width = Math.floor(vw * dpr); canvas.height = Math.floor(vh * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  function step(dt){
+    if(paused||music)return;
+    if(dwell>0){dwell-=dt;if(dwell<=0)newTicket();return;}
+    if(automatic&&!locked&&chosen!==dest&&progress>.19)choose(dest);
+    // Bass audibly accelerates the train, but every gate waits for a decision. Silence is playable.
+    const delta=(.125+.075*band[0]+.085*peak)*dt;
+    if(!locked&&progress+delta>=GATE){
+      if(chosen===-1){progress=GATE;if(!waiting){waiting=true;message('Tàu chờ ở ghi. Chọn ga ghi trên vé.');}return;}
+      locked=true;message(!automatic&&chosen===dest&&live?'Đã khóa ghi. Bấm vé khi viền sáng theo tiếng trầm.':'Đã khóa ghi · Đang vào '+stations[paths[chosen]].name);drawHUD();
     }
-    field = area();
-    parts.length = 0;
+    progress+=delta;
+    // A high-band accent stamps the moving ticket; sustained high notes also fill it.
+    if(locked&&chosen===dest&&live){
+      const accented=targetBand[2]>.48;
+      if(accented&&!highWas&&clock>nextHigh){foil+=.32;nextHigh=clock+.23;}
+      highWas=accented;foil=clamp(foil+dt*Math.max(0,band[2]-.13)*1.25);
+    }else highWas=false;
+    if(progress>=PARK)arrive();
   }
-  // Sizes derived from the field, so a resize keeps the whole city.
-  const waterH = () => field.h * .085;
-  const roadH = () => clamp(field.h * .032, 14, 28);
-  const groundY = () => field.h - waterH() - roadH();
-  const floorH = () => (groundY() - 56) / 35;
-
-  // ---------- city ----------
-  function lot(d, layer, x, w, target, extra) {
-    const fu = floorH(), px = w * field.w;
-    return Object.assign({
-      d, layer, x, w, target: Math.max(2, Math.round(target)), floors: 0, step: layer ? 1 : 2,
-      cols: clamp(Math.floor(px / (layer ? fu * .8 : fu * .72)), 2, 6), seed: rand(1, 900),
-      band: Math.floor(Math.random() * 3), tone: Math.random(), roof: pick(theme.roofs),
-      setback: layer < 2 && target > 11 && Math.random() < .6, drop: -1, flash: 0, done: 0, mark: ''
-    }, extra);
+  function measure(){
+    const width=canvas.clientWidth||innerWidth,height=canvas.clientHeight||innerHeight;
+    D=Math.min(1.5,devicePixelRatio||1);W=width;H=height;
+    const bw=Math.max(1,Math.round(W*D)),bh=Math.max(1,Math.round(H*D));
+    if(canvas.width!==bw||canvas.height!==bh){canvas.width=bw;canvas.height=bh;ctx.setTransform(D,0,0,D,0,0);}
+    const room=active&&!music?$('cityConsole').getBoundingClientRect().top:H*.86;
+    const hudBottom=active?$('cityHud').getBoundingClientRect().bottom:75;
+    horizon=clamp(Math.max(H*.44,hudBottom+32),65,H*.67);
+    near=Math.max(horizon+44,Math.min(H*.91,room-10));
   }
-  function newCity() {
-    theme = THEMES[cityNo % THEMES.length];
-    lots = []; queue = []; sites = []; parts = []; rockets = []; built = 0;
-    const columns = clamp(Math.round(field.w / (floorH() * 3.7)), 9, 18);
-    for (const d of ORDER) {
-      const q = DISTRICTS[d], x0 = d * .2;
-      const markW = clamp(floorH() * 4.4 / field.w, .05, .09);
-      const back = [], near = [], low = [];
-      let n = Math.max(2, Math.round(columns * 1.15 / 5));
-      for (let i = 0; i < n; i++)
-        back.push(lot(d, 0, x0 + i * .2 / n + rand(-.004, .006), .2 / n * rand(.82, .98), q.back * rand(.72, 1.18)));
-      const each = Math.max(1, Math.round((columns / 5 - 1) / 2)), side = (.2 - markW) / 2;
-      for (const sx of [x0, x0 + side + markW]) for (let i = 0; i < each; i++) {
-        const w = side / each;
-        near.push(lot(d, 1, sx + i * w + w * .06, w * rand(.78, .9), q.mid * rand(.68, 1.15)));
-      }
-      n = Math.max(2, Math.round(columns * 1.2 / 5));
-      for (let i = 0; i < n; i++)
-        low.push(lot(d, 2, x0 + i * .2 / n + .003, .2 / n * rand(.74, .9), q.low * rand(.55, 1.1), { roof: pick(['gable', theme.roofs[0], theme.roofs[1], 'garden']) }));
-      const landmark = lot(d, 1, x0 + side, markW, q.high, { mark: q.mark, setback: false, band: d % 3 });
-      lots.push(...back, ...near, ...low, landmark);
-      // Build order: street fronts and towers in turn, the landmark last.
-      while (back.length || near.length || low.length) for (const list of [low, near, back]) if (list.length) queue.push(list.shift());
-      queue.push(landmark);
+  window.addEventListener('resize',measure);
+  new ResizeObserver(measure).observe($('cityConsole'));
+  const hash=n=>{const t=Math.sin(n*43.317)*49621.39;return t-Math.floor(t);};
+  for(let i=0;i<42;i++)marks.push([hash(i+13),hash(i+173),hash(i+423)]);
+  const line=(x1,y1,x2,y2,color,w=1)=>{ctx.strokeStyle=color;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();};
+  const circ=(x,y,r,color)=>{ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,Math.max(0,r),0,TAU);ctx.fill();};
+  function poly(points,fill,stroke,w=1){
+    ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]);for(let i=1;i<points.length;i++)ctx.lineTo(points[i][0],points[i][1]);ctx.closePath();
+    if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=w;ctx.stroke();}
+  }
+  function label(txt,x,y,size,color,align='center',weight=650){ctx.fillStyle=color;ctx.font=weight+' '+size+'px '+FONT;ctx.textAlign=align;ctx.fillText(txt,x,y);}
+  function sky(){
+    const d=district(), g=ctx.createLinearGradient(0,0,0,horizon*1.12);
+    g.addColorStop(0,'#071320');g.addColorStop(.58,d[1]);g.addColorStop(1,d[2]);ctx.fillStyle=g;ctx.fillRect(0,0,W,horizon+4);
+    const mx=W*.73,my=horizon*.42,r=clamp(W*.045,12,28);
+    circ(mx,my,r+6+band[2]*6,'#d9e8cf17');circ(mx,my,r,'#ffedbd');
+    for(const [x,y,t] of marks){const a=live?.25+.65*band[2]:.22;ctx.globalAlpha=a*(.5+t*.5);ctx.fillStyle='#eaf8dd';const px=x*W,py=(.1+y*.68)*horizon;ctx.fillRect(px,py,1.2+t,1.2+t);if(band[2]>.22&&t>.5){ctx.fillRect(px-band[2]*2,py,band[2]*5,1);ctx.fillRect(px,py-band[2]*2,1,band[2]*5);}}ctx.globalAlpha=1;
+    const n=Math.min(39,Math.max(12,Math.round(W/28)));
+    for(let i=-1;i<n+1;i++){const x=i*W/n,w=W/n-2,h=(.10+.22*hash(i+32))*horizon;ctx.fillStyle='#183447';ctx.fillRect(x,horizon-h,w,h);if(i%4===0)line(x+w*.67,horizon-h,x+w*.67,horizon-h-9,'#2e565b',2);}
+    const count=Math.min(26,Math.max(10,Math.round(W/38))), gap=4;
+    for(let i=0;i<count;i++){
+      const b=i%3,w=W/count-gap,x=i*W/count+gap/2,ht=(.12+.30*hash(i+92))*horizon,y=horizon-ht;
+      ctx.fillStyle='#0f2535';ctx.fillRect(x,y,w,ht+1);
+      const brick=Math.max(4,Math.min(9,w*.16)), rows=Math.max(2,Math.floor(ht/brick));
+      const lit=Math.round(rows*(.06+band[b]*.94)),c=tones[b];
+      for(let j=0;j<rows;j++){ctx.fillStyle=j<lit?c:'#315166';ctx.globalAlpha=j<lit?.78:.68;const yy=horizon-(j+1)*brick+1, ww=(w-9)/3;for(let k=0;k<3;k++)ctx.fillRect(x+3+k*(ww+1),yy,Math.max(1,ww),brick*.48);}
+      ctx.globalAlpha=1;ctx.fillStyle=c;ctx.fillRect(x,y,w,1+2*band[b]);
     }
-    total = lots.reduce((s, b) => s + b.target, 0);
-    // Drawing order: far rows first.
-    lots.sort((a, b) => a.layer - b.layer || (a.mark ? 1 : 0) - (b.mark ? 1 : 0));
-    phase = 'build'; phaseTime = 0; budget = 1.5; sinceDrop = 0; district = ORDER[0];
-    fillSites();
-    // A few floors are already there, so the first picture is not empty.
-    for (let i = 0; i < 7; i++) land(sites[i % sites.length], true);
-    fillSites();
-    announce(`Thành phố ${cityNo + 1}`, `${theme.name}  ·  Khu ${DISTRICTS[district].name}`);
+    line(0,horizon,W,horizon,'#a9ead785',1.8);
   }
-  function announce(text, sub) { banner = { text, sub, t: 3.6 }; }
-  function fillSites() {
-    sites = sites.filter(b => b.floors < b.target);
-    while (sites.length < 3 && queue.length) {
-      const b = queue.shift();
-      if (b.d !== district) { district = b.d; announce(`Khu ${DISTRICTS[district].name}`, `Công trình biểu tượng: ${DISTRICTS[district].title}`); }
-      sites.push(b);
+  function river(){
+    const depth=H-horizon,g=ctx.createLinearGradient(0,horizon,0,H);g.addColorStop(0,'#254653');g.addColorStop(.28,'#102b3a');g.addColorStop(1,'#081823');ctx.fillStyle=g;ctx.fillRect(0,horizon,W,depth);
+    for(let i=0;i<25;i++){
+      const n=hash(i+200), y=horizon+3+depth*hash(i+175)**1.55;
+      const x=W*n+(reduced.matches?0:4*Math.sin(clock*.42+i)),len=(3+hash(i+80)*10)*(1+band[i%3]*1.7);
+      ctx.globalAlpha=.22+band[i%3]*.36;line(x-len,y,x+len,y,tones[i%3],1+hash(i+2));
+    }ctx.globalAlpha=1;
+  }
+  // Camera looks down onto a Y-shaped viaduct. Both rails share one physical trunk.
+  function pos(s,side){
+    const q=clamp(s), f=smooth((q-GATE)/(1-GATE)), spread=clamp(W*.285,66,290);
+    return {x:W*.5+side*spread*f,y:lerp(near,horizon+23,q),scale:lerp(1,.39,q)};
+  }
+  function rail(start,end,side,offset,color,width){
+    ctx.beginPath();const steps=18;
+    for(let i=0;i<=steps;i++){const p=pos(lerp(start,end,i/steps),side),x=p.x+offset*p.scale;if(i)ctx.lineTo(x,p.y);else ctx.moveTo(x,p.y);}
+    ctx.lineWidth=width;ctx.strokeStyle=color;ctx.lineJoin=ctx.lineCap='round';ctx.stroke();
+  }
+  function route(){
+    const gauge=clamp(W*.045,10,24), sides=[-1,1], floor=horizon+26;
+    // The piers, shadow and sleepers give the switch a visible form even at zero audio.
+    for(const side of sides){for(let i=0;i<3;i++){const p=pos(.59+.17*i,side);line(p.x,p.y+3,p.x,p.y+clamp((H-floor)*.13,10,38),'#10202b',6*p.scale+2);}}
+    const seg=[[0,GATE,0],[GATE,1,-1],[GATE,1,1]];
+    for(const [a,b,side] of seg){
+      const selected=side===0||(chosen!==-1&&side===(chosen?1:-1));
+      const color=side?(stations[paths[side===1?1:0]].color):'#b9e9dd';
+      rail(a,b,side,0,'#071923',gauge*(side?1.2:2.2)+5);rail(a,b,side,0,'#455461',gauge*(side?1.15:1.95));
+      const count=side?11:10;for(let j=0;j<=count;j++){const s=lerp(a,b,j/count),p=pos(s,side);line(p.x-gauge*p.scale,p.y,p.x+gauge*p.scale,p.y,'#687271',Math.max(1,p.scale*3));}
+      for(const offset of [-gauge,gauge])rail(a,b,side,offset,selected?color:'#597a85',selected?2.6:1.3);
     }
+    const junction=pos(GATE,0);circ(junction.x+gauge+9,junction.y,4,locked?'#ffac70':chosen<0?'#869ba1':'#a8f7bf');
+    if(shock>0&&!reduced.matches){const p=pos(1-shock,chosen===-1?0:chosen?1:-1);ctx.globalAlpha=shock*.76;line(p.x-gauge*p.scale,p.y,p.x+gauge*p.scale,p.y,tones[0],4);ctx.globalAlpha=1;}
+    for(let i=0;i<2;i++) depot(i);
   }
-
-  // ---------- music ----------
-  function listen(dt) {
-    // Read exactly once per frame: the beat flag is consumed by the read.
-    const s = window.rhythm?.sample() || {};
-    const pulse = s.pulse || 0;
-    const ease = (old, v) => old + (v - old) * Math.min(1, dt * (v > old ? 18 : 5));
-    bass = ease(bass, s.bass ?? pulse);
-    mid = ease(mid, s.mid ?? pulse * .7);
-    high = ease(high, s.high ?? pulse * pulse);
-    energy += ((s.level ?? pulse) - energy) * Math.min(1, dt * 1.4);
-    return !!s.beat;
+  function depot(i){
+    const st=stations[paths[i]], p=pos(1,i?1:-1), x=p.x, y=p.y-4;
+    const bw=clamp(W*.23,68,120),bh=12;
+    poly([[x-bw*.6,y+6],[x+bw*.53,y+6],[x+bw*.62,y+bh+2],[x-bw*.65,y+bh+2]],'#1b3445','#84a7aa');
+    line(x-bw*.38,y-24,x-bw*.38,y+4,'#9ab0aa',2);line(x+bw*.36,y-24,x+bw*.36,y+4,'#9ab0aa',2);
+    ctx.fillStyle='#142733';ctx.fillRect(x-bw*.5,y-33,bw,20);ctx.fillStyle=st.color;ctx.fillRect(x-bw*.5,y-34,bw,2.5);
+    label(st.mark+' '+st.name,x,y-19,clamp(bw*.112,9,13),'#fff1cf');
   }
-  const loud = () => energy > .5;
-
-  // ---------- building ----------
-  function startDrop() {
-    for (let i = 0; i < sites.length; i++) {
-      const b = sites[(nextSite + i) % sites.length];
-      if (b.drop < 0 && b.floors < b.target) {
-        b.drop = 0; nextSite = (nextSite + i + 1) % sites.length;
-        budget -= 1; sinceDrop = 0;
-        return true;
-      }
-    }
-    return false;
-  }
-  function land(b, quiet) {
-    if (!b || b.floors >= b.target) return;
-    const n = Math.min(b.step, b.target - b.floors);
-    b.floors += n; built += n; b.drop = -1; b.flash = 1; drops++;
-    if (!quiet) {
-      const fu = floorH(), y = (groundY() - b.floors * fu) / field.h, hue = theme.win[b.band];
-      for (let i = 0; i < 6; i++) spark(b.x + (i % 2 ? b.w : 0), y + fu / field.h, (i % 2 ? 1 : -1) * rand(.01, .07), rand(-.04, .02), rand(.3, .7), hue, .06);
-    }
-    if (b.floors >= b.target) {
-      b.done = time;
-      if (b.mark) {
-        announce(DISTRICTS[b.d].title, 'đã hoàn thành');
-        for (let i = 0; i < 2; i++) launch(b.x + b.w / 2 + rand(-.06, .06), .12 + i * .08, theme.win[i]);
-      }
-    }
-  }
-  function construct(dt, beat) {
-    // The budget sets the pace (about four minutes a city); beats decide the moment.
-    budget = Math.min(3.5, budget + dt * total / 370 * (.85 + .6 * energy));
-    sinceDrop += dt;
-    if (beat && budget >= 1) { if (startDrop() && budget >= 1.6) startDrop(); }
-    else if (budget >= 2.3 && sinceDrop > .3) startDrop();
-    for (const b of sites) if (b.drop >= 0) {
-      b.drop += dt / .42;
-      if (b.drop >= 1) land(b);
-    }
-    if (sites.some(b => b.floors >= b.target)) fillSites();
-    if (!sites.length && !queue.length) {
-      phase = 'show'; phaseTime = 0;
-      announce('Thành phố hoàn thành', theme.name);
-      banner.t = 7;
-    }
-  }
-
-  // ---------- particles, fireworks, traffic ----------
-  // Positions are fractions of the field, velocities are fractions per second.
-  function spark(x, y, vx, vy, life, hue, g = .08) {
-    if (parts.length < MAX_PARTS) parts.push({ x, y, vx, vy, life, max: life, hue, g });
-  }
-  function launch(x, y, hue) {
-    if (rockets.length < 6) rockets.push({ x, y: groundY() / field.h - .1, to: y, hue });
-  }
-  function burst(r) {
-    fired++;
-    const n = 30, aspect = field.h / field.w, power = rand(.09, .15);
-    for (let i = 0; i < n; i++) {
-      const a = i / n * TAU + rand(-.1, .1), v = power * (i % 3 ? 1 : .55);
-      spark(r.x, r.y, Math.cos(a) * v * aspect, Math.sin(a) * v, rand(1, 1.6), i % 3 ? r.hue : r.hue + 40, .05);
-    }
-  }
-  function celebrate(dt, beat) {
-    fireCooldown -= dt;
-    const show = phase === 'show';
-    if ((show && fireCooldown <= 0) || (loud() && beat && fireCooldown <= 0)) {
-      launch(rand(.08, .92), rand(.08, .34), pick(theme.win));
-      fireCooldown = show ? .42 : rand(.8, 1.7);
-    }
-    for (let i = rockets.length - 1; i >= 0; i--) {
-      const r = rockets[i];
-      r.y -= dt * .5;
-      spark(r.x, r.y, rand(-.004, .004), .03, .28, r.hue);
-      if (r.y <= r.to) { burst(r); rockets.splice(i, 1); }
-    }
-    for (const p of parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += p.g * dt; p.vx *= 1 - dt * .6; p.life -= dt; }
-    parts = parts.filter(p => p.life > 0);
-  }
-  function traffic(dt, beat) {
-    carCooldown -= dt;
-    const want = Math.round(2 + built / total * 4 + (loud() || phase === 'show' ? 14 : energy * 5));
-    if (cars.length < Math.min(22, want) && (carCooldown <= 0 || (beat && loud()))) {
-      const lane = Math.random() < .5 ? 0 : 1;
-      cars.push({ x: lane ? 1.06 : -.06, lane, v: rand(.07, .15), hue: pick([...theme.win, 45]) });
-      carCooldown = loud() ? .22 : 1.1;
-    }
-    for (const c of cars) c.x += (c.lane ? -1 : 1) * c.v * (.6 + 1.3 * energy) * dt;
-    cars = cars.filter(c => c.x > -.08 && c.x < 1.08);
-  }
-
-  function step(dt) {
-    time += dt; phaseTime += dt; wave += dt * 1.9;
-    const beat = listen(dt);
-    day = (day + dt / 130) % 1;
-    flash = Math.max(0, flash - dt * 4);
-    if (beat) { flash = 1; if (wave > 1.2) wave = 0; }
-    banner.t = Math.max(0, banner.t - dt);
-    fadeIn = Math.max(0, fadeIn - dt / 1.6);
-    for (const b of lots) b.flash = Math.max(0, b.flash - dt * 2.5);
-    aurora += ((phase === 'show' || energy > .47 ? 1 : 0) - aurora) * Math.min(1, dt * .7);
-    if (phase === 'build') construct(dt, beat);
-    else if (phase === 'show') { if (phaseTime > SHOW) { phase = 'fade'; phaseTime = 0; } }
-    else if (phaseTime > FADE) { cityNo = (cityNo + 1) % 1000; newCity(); fadeIn = 1; }
-    celebrate(dt, beat);
-    traffic(dt, beat);
-  }
-
-  // ---------- drawing ----------
-  const glows = new Map();
-  function glow(hue) {
-    hue = Math.round(hue) % 360;
-    let g = glows.get(hue);
-    if (g) return g;
-    g = document.createElement('canvas'); g.width = g.height = 128;
-    const c = g.getContext('2d'), grad = c.createRadialGradient(64, 64, 0, 64, 64, 64);
-    grad.addColorStop(0, `hsla(${hue},95%,72%,.85)`);
-    grad.addColorStop(.4, `hsla(${hue},95%,60%,.26)`);
-    grad.addColorStop(1, `hsla(${hue},95%,50%,0)`);
-    c.fillStyle = grad; c.fillRect(0, 0, 128, 128);
-    glows.set(hue, g);
-    return g;
-  }
-  // Gradient, halos and aurora are soft, so they live on a small canvas that is stretched.
-  const soft = document.createElement('canvas'), sc = soft.getContext('2d');
-  let softAge = 99;
-  function light(hue, x, y, w, h, alpha) {
-    if (alpha <= .01) return;
-    ctx.globalAlpha = Math.min(1, alpha);
-    ctx.drawImage(glow(hue), x - w / 2, y - h / 2, w, h);
-    ctx.globalAlpha = 1;
-  }
-  const hsl = (h, s, l, a = 1) => `hsla(${h % 360},${s}%,${l}%,${a})`;
-  function rgb(h, s, l) {
-    h %= 360; s /= 100; l /= 100;
-    const f = n => { const k = (n + h / 30) % 12; return (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1))) * 255; };
-    return [f(0), f(8), f(4)];
-  }
-  const blend = (a, b, t) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(',')})`;
-  // Night, dawn, day, dusk. All stay dark enough for the lights to read.
-  function sky() {
-    const h = theme.hue;
-    const keys = [
-      [rgb(h, 55, 5), rgb(h + 6, 52, 14), 1],
-      [rgb(h + 14, 42, 13), rgb(theme.warm, 46, 36), .45],
-      [rgb(h - 12, 46, 23), rgb(h - 28, 40, 45), 0],
-      [rgb(h + 24, 44, 13), rgb(theme.warm - 8, 52, 34), .55]
-    ];
-    const p = day * 4, i = Math.floor(p) % 4, t = clamp((p - Math.floor(p) - .35) / .65, 0, 1);
-    const a = keys[i], b = keys[(i + 1) % 4];
-    return { top: blend(a[0], b[0], t), bottom: blend(a[1], b[1], t), night: a[2] + (b[2] - a[2]) * t };
-  }
-  const orbAt = (t, gy) => [vw * (.08 + .84 * t), field.y + gy * (.62 - .48 * Math.sin(t * Math.PI))];
-  function paintSoft(s, gy, sunT, moonT) {
-    const k = .25, w = Math.max(1, Math.ceil(vw * k)), h = Math.max(1, Math.ceil(vh * k));
-    if (soft.width !== w || soft.height !== h) { soft.width = w; soft.height = h; }
-    sc.setTransform(k, 0, 0, k, 0, 0);
-    sc.globalCompositeOperation = 'source-over'; sc.globalAlpha = 1;
-    const g = sc.createLinearGradient(0, 0, 0, field.y + gy);
-    g.addColorStop(0, s.top); g.addColorStop(1, s.bottom);
-    sc.fillStyle = g; sc.fillRect(0, 0, vw + 4, vh + 4);
-    sc.globalCompositeOperation = 'lighter';
-    const halo = (hue, x, y, hw, hh, alpha) => {
-      sc.globalAlpha = clamp(alpha, 0, 1);
-      sc.drawImage(glow(hue), x - hw / 2, y - hh / 2, hw, hh);
-    };
-    const fu = floorH(), bands = bandValue();
-    for (const [t, hue, size] of [[sunT, theme.warm, 11], [moonT, theme.hue, 8]]) if (t >= 0 && t <= 1) {
-      const [x, y] = orbAt(t, gy);
-      halo(hue, x, y, fu * size, fu * size, .45 + .3 * bass);
-    }
-    if (aurora > .03) {
-      // Three curtains made of soft columns, one per band.
-      const step = Math.max(8, vw / 90);
-      for (let j = 0; j < 3; j++) {
-        const hue = theme.win[j];
-        for (let x = 0; x < vw; x += step) {
-          const u = x / vw;
-          const y = field.y + gy * (.07 + .1 * j) + Math.sin(u * 6 + time * .5 + j * 2) * gy * .055;
-          const tall = gy * (.22 + .08 * Math.sin(u * 11 - time * .9 + j) + .12 * bands[j]);
-          const alpha = aurora * (.09 + .15 * bands[j]) * (.6 + .4 * Math.sin(u * 7 + time * .7 + j * 3)) * (.35 + .65 * s.night);
-          halo(hue, x, y + tall / 2, step * 4, tall, alpha);
-        }
-      }
-    }
-    halo(theme.warm, vw * .5, field.y + gy, vw * 1.5, gy * (.5 + .45 * bass), .14 + .34 * bass);
-    halo(theme.win[1], vw * (.5 + .34 * Math.sin(time * .13)), field.y + gy * .72, vw * .8, gy * .6, .05 + .16 * mid);
-    sc.globalAlpha = 1;
-  }
-  function drawSky(s) {
-    const gy = groundY();
-    // Sun in the day half, moon in the night half.
-    const sunT = (day - .2) / .55, moonT = ((day + .22) % 1) / .46;
-    if (++softAge > 2 || soft.width !== Math.ceil(vw * .25) || soft.height !== Math.ceil(vh * .25)) {
-      paintSoft(s, gy, sunT, moonT); softAge = 0;
-    }
-    ctx.drawImage(soft, 0, 0, soft.width * 4, soft.height * 4);
-    ctx.fillStyle = '#e4f0ff';
-    for (let i = 0; i < stars.length; i++) {
-      const q = stars[i];
-      ctx.globalAlpha = clamp((.25 + .2 * Math.sin(time * .9 + q.p) + (i % 3 ? 0 : high * .9)) * s.night, 0, 1);
-      ctx.fillRect(q.x * vw, field.y + q.y * gy * .85, q.s, q.s);
-    }
-    const orb = (t, color, r) => {
-      if (t < 0 || t > 1) return;
-      const [x, y] = orbAt(t, gy);
-      ctx.globalAlpha = .93; ctx.fillStyle = color;
-      ctx.beginPath(); ctx.arc(x, y, r * (1 + .06 * flash), 0, TAU); ctx.fill();
-    };
-    orb(sunT, hsl(theme.warm + 20, 90, 80), floorH() * 1.5);
-    orb(moonT, '#dfeaff', floorH() * 1.15);
-    ctx.globalAlpha = 1;
-  }
-  // Empty plots wait with a survey marker; street lamps thump with the bass.
-  function drawStreet() {
-    const gy = groundY(), fu = floorH();
-    ctx.fillStyle = hsl(theme.win[2], 70, 70, .28);
-    for (const b of lots) if (!b.floors && b.layer) {
-      const x = b.x * field.w, w = b.w * field.w;
-      ctx.fillRect(x + 1, gy - 2, w - 2, 2);
-      ctx.fillRect(x + 1, gy - fu * .6, 1.5, fu * .6); ctx.fillRect(x + w - 2.5, gy - fu * .6, 1.5, fu * .6);
-    }
-    const n = Math.round(field.w / 90);
-    for (let i = 0; i < n; i++) {
-      const x = (i + .5) * field.w / n;
-      ctx.fillStyle = '#31445c'; ctx.fillRect(x, gy - fu * 1.6, 1.5, fu * 1.6);
-      ctx.globalCompositeOperation = 'lighter';
-      light(45, x + 1, gy - fu * 1.6, fu * (1.6 + 1.8 * bass), fu * (1.6 + 1.8 * bass), .45 + .5 * bass);
-      ctx.globalCompositeOperation = 'source-over';
-    }
-  }
-  const bandValue = () => [bass, mid, high];
-  // Width of one floor of a building, with an optional narrow upper part.
-  const narrow = (b, f) => b.setback && f >= Math.floor(b.target * .65) ? Math.round(b.w * field.w * .15) : 0;
-  function drawBuilding(b, night, bands) {
-    const fu = floorH(), gy = groundY(), x = b.x * field.w, w = b.w * field.w;
-    if (!b.floors) return;
-    const l = [13, 10, 7][b.layer] + (1 - night) * [9, 7, 5][b.layer] + b.tone * 3;
-    const body = hsl(theme.bld + b.tone * 24 - 12, b.layer ? 36 : 40, l);
-    const lit = Math.floor(b.target * .65);
-    const low = b.setback ? Math.min(b.floors, lit) : b.floors, inset = Math.round(w * .15);
-    const top = gy - b.floors * fu, topIn = narrow(b, b.floors - 1);
-    ctx.fillStyle = body;
-    ctx.fillRect(x, gy - low * fu, w, low * fu);
-    if (b.floors > low) ctx.fillRect(x + inset, top, w - inset * 2, (b.floors - low) * fu + .5);
-    // Soft side light.
-    ctx.fillStyle = hsl(theme.win[b.band], 70, 70, .14);
-    ctx.fillRect(x, gy - low * fu, 2, low * fu);
-    if (b.floors > low) ctx.fillRect(x + inset, top, 2, (b.floors - low) * fu);
-
-    const level = .13 + bands[b.band] * .8;
-    const epoch = time * .12;
-    const paint = on => {
-      for (let f = 0; f < b.floors; f++) {
-        const ins = narrow(b, f), cols = ins ? Math.max(1, b.cols - 1) : b.cols;
-        const cw = (w - ins * 2 - 4) / cols, y = gy - (f + 1) * fu + fu * .24;
-        // The beat sends a ring of light up every tower.
-        const ripple = Math.max(0, 1 - Math.abs(wave * 34 - f) / 2.2);
-        const fresh = b.flash && f >= b.floors - b.step;
-        for (let c = 0; c < cols; c++) {
-          const h = hash(b.seed + f * 12.9 + c * 78.2 + Math.floor(epoch + c * .37 + f * .11) * 3.7);
-          if ((fresh || h < level + ripple * .75) === on) ctx.fillRect(x + ins + 2 + c * cw + cw * .2, y, cw * .6, fu * .52);
-        }
-      }
-    };
-    if (b.layer) { ctx.fillStyle = hsl(theme.bld, 30, 60, .11); paint(false); }
-    ctx.fillStyle = hsl(theme.win[b.band] + (b.tone - .5) * 18, 92, 66 + bands[b.band] * 14, (.62 + .38 * night) * [.5, .92, .85][b.layer]);
-    paint(true);
-    if (b.flash > 0) {
-      ctx.fillStyle = hsl(theme.win[b.band], 95, 80, b.flash * .7);
-      ctx.fillRect(x + topIn, top, w - topIn * 2, fu * Math.min(b.step, b.floors));
-    }
-    ctx.fillStyle = hsl(theme.win[b.band], 80, 72, .55);
-    ctx.fillRect(x + topIn, top - 1, w - topIn * 2, 1.5);
-    if (b.floors >= b.target) drawRoof(b, x + topIn, top, w - topIn * 2, fu, body);
-  }
-  function drawRoof(b, x, y, w, fu, body) {
-    const hue = theme.win[b.band], grow = clamp((time - b.done) * 2, 0, 1), cx = x + w / 2;
-    ctx.fillStyle = body; ctx.strokeStyle = hsl(hue, 85, 70, .75); ctx.lineWidth = 1.3;
-    if (b.roof === 'gable') {
-      ctx.fillStyle = hsl(hue, 55, 30);
-      ctx.beginPath(); ctx.moveTo(x - 3, y); ctx.lineTo(cx, y - fu * 1.5 * grow); ctx.lineTo(x + w + 3, y); ctx.closePath(); ctx.fill(); ctx.stroke();
-    } else if (b.roof === 'dome') {
-      ctx.beginPath(); ctx.ellipse(cx, y, w * .4, Math.max(1, Math.min(w * .4, fu * 2) * grow), 0, Math.PI, TAU); ctx.fill(); ctx.stroke();
-    } else if (b.roof === 'spire') {
-      ctx.beginPath(); ctx.moveTo(cx, y); ctx.lineTo(cx, y - fu * 2.6 * grow); ctx.stroke();
-      ctx.fillStyle = hsl(hue, 95, 80, .4 + .6 * high);
-      ctx.fillRect(cx - 2, y - fu * 2.6 * grow - 2, 4, 4);
-    } else if (b.roof === 'garden') {
-      ctx.fillStyle = hsl(140, 45, 36);
-      for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(x + w * (.2 + .3 * i), y - fu * .35, fu * (.3 + .2 * hash(b.seed + i)) * grow * (1 + .25 * bass), 0, TAU); ctx.fill(); }
-    } else if (b.roof === 'tank') {
-      ctx.fillRect(x + w * .2, y - fu * 1.1 * grow, w * .3, fu * 1.1 * grow);
-      ctx.strokeRect(x + w * .2, y - fu * 1.1 * grow, w * .3, fu * 1.1 * grow);
-    } else if (b.roof === 'step') {
-      ctx.fillRect(x + w * .18, y - fu * .7 * grow, w * .64, fu * .7 * grow);
-      ctx.fillRect(x + w * .34, y - fu * 1.4 * grow, w * .32, fu * .7 * grow);
-      ctx.beginPath(); ctx.moveTo(x + w * .34, y - fu * 1.4 * grow); ctx.lineTo(x + w * .66, y - fu * 1.4 * grow); ctx.stroke();
-    }
-  }
-  function poly(points) {
-    ctx.beginPath();
-    for (let i = 0; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1]);
-    ctx.closePath();
-  }
-  // Landmarks grow segment by segment like the other buildings, then come alive.
-  function drawLandmark(b, night, bands) {
-    const fu = floorH(), gy = groundY(), x = b.x * field.w, w = b.w * field.w, cx = x + w / 2;
-    if (!b.floors) return;
-    const n = b.floors, top = gy - n * fu, done = n >= b.target, v = bands[b.band];
-    const hue = theme.win[b.band], hue2 = theme.win[(b.band + 1) % 3];
-    const body = hsl(theme.bld + 14, 34, 17 + (1 - night) * 8), edge = hsl(hue, 88, 72, .65 + .35 * v);
-    ctx.lineWidth = 1.5; ctx.strokeStyle = edge; ctx.fillStyle = body;
-    const glowAt = (h, gx, gy2, size, a) => { ctx.globalCompositeOperation = 'lighter'; light(h, gx, gy2, size, size, a); ctx.globalCompositeOperation = 'source-over'; };
-    if (b.mark === 'lotus') {
-      const half = f => w * (.48 - .3 * Math.min(1, f / b.target) + .06 * (f / b.target) ** 4);
-      const pts = [];
-      for (let f = 0; f <= n; f += 2) pts.push(cx - half(f), gy - f * fu);
-      pts.push(cx - half(n), top, cx + half(n), top);
-      for (let f = n - n % 2; f >= 0; f -= 2) pts.push(cx + half(f), gy - f * fu);
-      poly(pts); ctx.fill(); ctx.stroke();
-      for (let f = 1; f < n; f += 2) {
-        ctx.fillStyle = hsl(f % 4 === 1 ? hue : hue2, 90, 68, .25 + .7 * clamp(v * 1.4 - hash(f) * .5, 0, 1));
-        ctx.fillRect(cx - half(f) + 3, gy - f * fu - fu * .35, half(f) * 2 - 6, fu * .35);
-      }
-      if (done) {
-        glowAt(hue, cx, top - fu * 1.4, fu * (9 + 5 * bass), .6);
-        for (const [a, len] of [[-1.05, 2.3], [1.05, 2.3], [-.55, 2.9], [.55, 2.9], [0, 3.4]]) {
-          const L = fu * len * (1 + .12 * bass), tx = cx + Math.sin(a) * L, ty = top - Math.cos(a) * L;
-          ctx.fillStyle = hsl(hue, 80, 52 + 18 * bass, .9);
-          ctx.beginPath(); ctx.moveTo(cx, top);
-          ctx.quadraticCurveTo(cx + Math.sin(a - .55) * L * .8, top - Math.cos(a - .55) * L * .8, tx, ty);
-          ctx.quadraticCurveTo(cx + Math.sin(a + .55) * L * .8, top - Math.cos(a + .55) * L * .8, cx, top);
-          ctx.fill(); ctx.stroke();
-        }
-      }
-    } else if (b.mark === 'clock') {
-      const half = w * .32;
-      ctx.fillRect(cx - half, top, half * 2, n * fu); ctx.strokeRect(cx - half, top, half * 2, n * fu);
-      ctx.fillStyle = hsl(hue, 92, 70, .3 + .6 * v);
-      for (let f = 6; f < Math.min(n - 1, b.target - 5); f += 3) {
-        ctx.fillRect(cx - half * .55, gy - f * fu, half * .3, fu * 1.3);
-        ctx.fillRect(cx + half * .25, gy - f * fu, half * .3, fu * 1.3);
-      }
-      if (done) {
-        const fy = top + fu * 3, r = half * .82;
-        glowAt(48, cx, fy, r * 5, .35 + .4 * flash);
-        ctx.fillStyle = '#fff1cf'; ctx.beginPath(); ctx.arc(cx, fy, r, 0, TAU); ctx.fill();
-        ctx.strokeStyle = '#4a3522'; ctx.lineWidth = 2;
-        for (const [a, len] of [[time * .9, .8], [time * .075, .55]]) {
-          ctx.beginPath(); ctx.moveTo(cx, fy); ctx.lineTo(cx + Math.sin(a) * r * len, fy - Math.cos(a) * r * len); ctx.stroke();
-        }
-        ctx.strokeStyle = edge; ctx.lineWidth = 1.5; ctx.fillStyle = hsl(hue, 55, 32);
-        poly([cx - half * 1.3, top, cx, top - fu * 4.2, cx + half * 1.3, top]); ctx.fill(); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(cx, top - fu * 4.2); ctx.lineTo(cx, top - fu * 5.4); ctx.stroke();
-      }
-    } else if (b.mark === 'radio') {
-      const half = f => w * (.5 - .44 * f / b.target);
-      ctx.beginPath();
-      ctx.moveTo(cx - half(0), gy); ctx.lineTo(cx - half(n), top); ctx.lineTo(cx + half(n), top); ctx.lineTo(cx + half(0), gy);
-      for (let f = 0; f < n; f += 2) {
-        const g = Math.min(n, f + 2);
-        ctx.moveTo(cx - half(f), gy - f * fu); ctx.lineTo(cx + half(g), gy - g * fu);
-        ctx.moveTo(cx + half(f), gy - f * fu); ctx.lineTo(cx - half(g), gy - g * fu);
-      }
-      ctx.stroke();
-      if (done) {
-        const tip = top - fu * 3;
-        ctx.beginPath(); ctx.moveTo(cx, top); ctx.lineTo(cx, tip); ctx.stroke();
-        glowAt(hue, cx, tip, fu * (4 + 4 * high), .9);
-        ctx.fillStyle = '#fff'; ctx.fillRect(cx - 2, tip - 2, 4, 4);
-        for (let i = 0; i < 3; i++) {
-          const t = (time * .6 + i / 3) % 1;
-          ctx.strokeStyle = hsl(hue2, 90, 72, (1 - t) * (.35 + .65 * high));
-          for (const a of [0, Math.PI]) { ctx.beginPath(); ctx.arc(cx, tip, fu * (1 + t * 4), a - .7, a + .7); ctx.stroke(); }
-        }
-      }
-    } else if (b.mark === 'light') {
-      const half = f => w * (.34 - .14 * f / b.target);
-      for (let f = 0; f < n; f += 3) {
-        const g = Math.min(n, f + 3);
-        ctx.fillStyle = f % 6 ? body : hsl(hue, 55, 46 + 12 * v);
-        poly([cx - half(f), gy - f * fu, cx - half(g), gy - g * fu, cx + half(g), gy - g * fu, cx + half(f), gy - f * fu]); ctx.fill();
-      }
-      poly([cx - half(0), gy, cx - half(n), top, cx + half(n), top, cx + half(0), gy]); ctx.stroke();
-      if (done) {
-        const ly = top - fu * 1.1;
-        ctx.globalCompositeOperation = 'lighter';
-        const a = time * (.7 + energy), reach = Math.cos(a) * field.w * .3;
-        ctx.fillStyle = hsl(48, 90, 72, (.08 + .14 * bass) * (.4 + .6 * night));
-        for (const dir of [1, -1]) { poly([cx, ly, cx + reach * dir, ly - fu * 2.2, cx + reach * dir, ly + fu * 2.2]); ctx.fill(); }
-        light(48, cx, ly, fu * 8, fu * 8, .6 + .4 * flash);
-        ctx.globalCompositeOperation = 'source-over';
-        ctx.fillStyle = '#fff3c4'; ctx.fillRect(cx - half(n) * .7, ly - fu * .7, half(n) * 1.4, fu * 1.4);
-        ctx.fillStyle = body;
-        poly([cx - half(n) * 1.2, ly - fu * .7, cx, ly - fu * 2.3, cx + half(n) * 1.2, ly - fu * .7]); ctx.fill(); ctx.stroke();
-      }
-    } else {
-      // Ferris wheel: legs first, then the rim arc, then spinning cabins.
-      const R = fu * 6, hy = gy - fu * 8.6, k = n / b.target;
-      ctx.fillStyle = 'rgba(5,10,20,.55)';
-      ctx.beginPath(); ctx.arc(cx, hy, R * 1.08, 0, TAU); ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(cx - R * .55, gy); ctx.lineTo(cx, hy); ctx.lineTo(cx + R * .55, gy); ctx.stroke();
-      ctx.lineWidth = 1.6;
-      const spin = done ? time * (.16 + .5 * energy) : 0;
-      ctx.beginPath(); ctx.arc(cx, hy, R, spin - Math.PI / 2, spin - Math.PI / 2 + TAU * k); ctx.stroke();
-      ctx.beginPath(); ctx.arc(cx, hy, R * .72, spin - Math.PI / 2, spin - Math.PI / 2 + TAU * k); ctx.stroke();
-      const cabins = Math.floor(12 * k);
-      for (let i = 0; i < cabins; i++) {
-        const a = spin - Math.PI / 2 + i / 12 * TAU, px = cx + Math.cos(a) * R, py = hy + Math.sin(a) * R;
-        ctx.beginPath(); ctx.moveTo(cx, hy); ctx.lineTo(px, py); ctx.stroke();
-        const h = theme.win[i % 3];
-        if (done) glowAt(h, px, py, fu * (1.8 + 2.4 * bands[i % 3]), .8);
-        ctx.fillStyle = hsl(h, 92, 72);
-        ctx.beginPath(); ctx.arc(px, py, fu * .48, 0, TAU); ctx.fill();
-      }
-      ctx.fillStyle = '#eef8ff'; ctx.beginPath(); ctx.arc(cx, hy, fu * .6, 0, TAU); ctx.fill();
-    }
-    if (b.flash > 0 && !done) glowAt(hue, cx, top, w * 2, b.flash * .9);
-  }
-  // Blueprint of an active site, its tower crane and the block on the hook.
-  function drawCrane(b, i) {
-    const fu = floorH(), gy = groundY(), x = b.x * field.w, w = b.w * field.w, cx = x + w / 2;
-    const hue = theme.win[b.band], top = gy - b.floors * fu;
-    ctx.setLineDash([4, 5]); ctx.lineWidth = 1; ctx.strokeStyle = hsl(hue, 80, 75, .22);
-    ctx.strokeRect(x, gy - b.target * fu, w, (b.target - b.floors) * fu);
-    ctx.setLineDash([]);
-    const side = cx > field.w / 2 ? -1 : 1;
-    const mx = clamp(side > 0 ? x + w + 5 : x - 5, 4, field.w - 4);
-    const jib = gy - Math.min(b.target + 4, b.floors + 7) * fu - (b.mark ? fu : i * fu * .4);
-    ctx.strokeStyle = '#ffcf7acc'; ctx.lineWidth = 1.3;
-    ctx.beginPath();
-    ctx.moveTo(mx - 3, gy); ctx.lineTo(mx - 3, jib); ctx.moveTo(mx + 3, gy); ctx.lineTo(mx + 3, jib);
-    for (let y = gy, k = 0; y > jib + 8; y -= 8, k++) { ctx.moveTo(mx + (k % 2 ? 3 : -3), y); ctx.lineTo(mx + (k % 2 ? -3 : 3), y - 8); }
-    const tip = cx - side * w * .15;
-    ctx.moveTo(mx + side * fu * 1.8, jib); ctx.lineTo(tip, jib);
-    ctx.moveTo(mx, jib - fu * 1.3); ctx.lineTo(tip, jib);
-    ctx.moveTo(mx, jib - fu * 1.3); ctx.lineTo(mx + side * fu * 1.8, jib);
-    ctx.moveTo(mx, jib); ctx.lineTo(mx, jib - fu * 1.3);
-    const size = Math.min(b.step, b.target - b.floors) * fu;
-    const rest = top - size, held = Math.min(rest, jib + fu * 1.2);
-    const t = b.drop < 0 ? 0 : b.drop * b.drop;
-    const sway = b.drop < 0 ? Math.sin(time * 2 + i * 2) * 3 : 0;
-    const by = held + (rest - held) * t;
-    ctx.moveTo(cx, jib); ctx.lineTo(cx + sway, by);
-    ctx.stroke();
-    ctx.fillStyle = '#ffcf7a'; ctx.fillRect(mx - side * fu * .1 + side * fu * 1.2 - 4, jib, 8, 6);
-    if (b.floors >= b.target) return;
-    const bw = (b.mark ? w * .5 : w - narrow(b, b.floors) * 2);
-    ctx.globalCompositeOperation = 'lighter';
-    light(hue, cx + sway, by + size / 2, bw * 1.9, size + fu * 3, .35 + .5 * flash);
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = hsl(hue, 75, 56); ctx.strokeStyle = '#ffffffcc'; ctx.lineWidth = 1;
-    ctx.fillRect(cx - bw / 2 + sway, by, bw, size);
-    ctx.strokeRect(cx - bw / 2 + sway, by, bw, size);
-    ctx.fillStyle = hsl(hue, 90, 86);
-    for (let c = 0; c < 3; c++) ctx.fillRect(cx - bw / 2 + sway + bw * (.14 + .3 * c), by + size * .28, bw * .12, size * .4);
-  }
-  function drawRoad(night, bands) {
-    const gy = groundY(), rh = roadH(), wh = waterH() + Math.max(0, vh - field.y - field.h);
-    ctx.fillStyle = '#080d17'; ctx.fillRect(0, gy, field.w, rh);
-    ctx.fillStyle = hsl(theme.win[1], 80, 70, .5); ctx.fillRect(0, gy, field.w, 1.5);
-    ctx.fillStyle = '#ffffff26';
-    for (let x = 0; x < field.w; x += 26) ctx.fillRect(x, gy + rh / 2, 10, 1);
-    // Water with a broken reflection of the lights.
-    ctx.fillStyle = hsl(theme.hue, 50, 6 + (1 - night) * 9); ctx.fillRect(0, gy + rh, field.w, wh);
-    ctx.globalCompositeOperation = 'lighter';
-    for (const b of lots) {
-      if (!b.floors || b.layer === 0) continue;
-      const v = bands[b.band], h = theme.win[b.band], tall = Math.min(1, b.floors / 18);
-      ctx.fillStyle = hsl(h, 90, 66, .16 + .5 * v);
-      for (let i = 0; i < 4; i++) {
-        const y = gy + rh + 4 + i * waterH() * .21;
-        const sway = Math.sin(time * 1.6 + i * 1.7 + b.seed) * (3 + 6 * bass);
-        const len = b.w * field.w * (.25 + .5 * tall) * (1 - i * .18);
-        ctx.fillRect((b.x + b.w / 2) * field.w - len / 2 + sway, y, len, 2);
-      }
-    }
-    for (const c of cars) {
-      const dir = c.lane ? -1 : 1, x = c.x * field.w, y = gy + rh * (c.lane ? .28 : .74);
-      const len = rh * .95;
-      light(c.hue, x - dir * len * 1.3, y, len * (3 + 2 * energy), rh * .5, .65);
-      light(48, x + dir * len * .8, y, rh * 1.4, rh * .9, .8);
-      ctx.fillStyle = hsl(c.hue, 80, 70);
-      ctx.fillRect(x - len / 2, y - rh * .13, len, rh * .26);
-      ctx.fillRect(x - len * .25, y - rh * .27, len * .45, rh * .16);
-    }
-    ctx.globalCompositeOperation = 'source-over';
-  }
-  function drawHud() {
-    if (!document.body.classList.contains('chill') || document.body.classList.contains('cinema')) return;
-    const w = Math.min(260, field.w * .6), x = (field.w - w) / 2, done = built / total;
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#d5e4f0'; ctx.font = '600 14px system-ui';
-    const where = phase === 'build' ? `Khu ${DISTRICTS[district].name}` : theme.name;
-    ctx.fillText(`Thành phố ${cityNo + 1}  ·  ${where}  ·  ${Math.floor(done * 100)}%`, field.w / 2, 19);
-    ctx.fillStyle = '#ffffff24'; ctx.fillRect(x, 28, w, 3);
-    ctx.fillStyle = hsl(theme.win[0], 85, 70); ctx.fillRect(x, 28, w * done, 3);
-    if (banner.t > 0) {
-      ctx.globalAlpha = clamp(Math.min(banner.t, 1), 0, 1);
-      const y = field.h * .14;
-      // A dark plate keeps the words readable over towers and fireworks.
-      ctx.font = `700 ${field.w < 560 ? 25 : 31}px system-ui`;
-      let bw = ctx.measureText(banner.text).width;
-      ctx.font = '500 15px system-ui';
-      bw = Math.max(bw, ctx.measureText(banner.sub).width) + 40;
-      ctx.fillStyle = 'rgba(6,11,22,.66)';
-      ctx.beginPath(); ctx.roundRect ? ctx.roundRect((field.w - bw) / 2, y - 36, bw, 76, 18) : ctx.rect((field.w - bw) / 2, y - 36, bw, 76); ctx.fill();
-      ctx.fillStyle = '#f8f8f1'; ctx.font = `700 ${field.w < 560 ? 25 : 31}px system-ui`;
-      ctx.fillText(banner.text, field.w / 2, y);
-      ctx.fillStyle = hsl(theme.win[0], 80, 82); ctx.font = '500 15px system-ui';
-      ctx.fillText(banner.sub, field.w / 2, y + 26);
-      ctx.globalAlpha = 1;
-    }
-  }
-  function haze(layer) {
-    // Haze between the rows gives depth.
-    ctx.globalCompositeOperation = 'lighter';
-    light(layer ? theme.win[2] : theme.warm, field.w / 2, groundY(), field.w * 1.4, floorH() * (layer ? 6 : 14), layer ? .1 + .2 * mid : .16 + .2 * bass);
-    ctx.globalCompositeOperation = 'source-over';
-  }
-  function paintRows(night, bands) {
-    const dpr = canvas.width / vw, w = canvas.width, h = Math.ceil(groundY() * dpr);
-    if (rows.width !== w || rows.height !== h) { rows.width = w; rows.height = h; }
-    rc.setTransform(dpr, 0, 0, dpr, 0, 0);
-    rc.clearRect(0, 0, field.w, groundY() + 1);
-    ctx = rc;
-    let layer = 0;
-    for (const b of lots) if (b.layer < 2 && !b.mark) {
-      if (b.layer !== layer) { haze(layer); layer = b.layer; }
-      drawBuilding(b, night, bands);
-    }
-    ctx = screen;
-  }
-  function render() {
-    const s = sky(), bands = bandValue();
-    drawSky(s);
-    ctx.save();
-    ctx.translate(field.x, field.y);
-    if (++rowsAge > 2 || rowsDrops !== drops || rows.width !== canvas.width || rows.height !== Math.ceil(groundY() * canvas.width / vw)) {
-      paintRows(s.night, bands); rowsAge = 0; rowsDrops = drops;
-    }
-    ctx.drawImage(rows, 0, 0, field.w, rows.height * vw / canvas.width);
-    for (const b of lots) if (b.mark) drawLandmark(b, s.night, bands);
-    haze(1);
-    for (const b of lots) if (b.layer === 2) drawBuilding(b, s.night, bands);
-    drawStreet();
-    if (phase === 'build') sites.forEach(drawCrane);
-    drawRoad(s.night, bands);
-    ctx.globalCompositeOperation = 'lighter';
-    for (const p of parts) {
-      const f = p.life / p.max, size = 4 + f * 10;
-      light(p.hue, p.x * field.w, p.y * field.h, size, size, f * 1.7);
-    }
-    ctx.globalCompositeOperation = 'source-over';
-    drawHud();
+  function train(){
+    const side=chosen===-1?0:chosen?1:-1, p=pos(progress,side), ahead=pos(progress+.015,side), behind=pos(progress-.015,side);
+    const angle=Math.atan2(ahead.x-behind.x,behind.y-ahead.y);
+    const size=clamp(W/390,.77,1.55)*(.72+.48*p.scale);
+    ctx.save();ctx.translate(p.x,p.y);ctx.rotate(angle);ctx.scale(size,size);
+    // Amber articulated carriage with overhead pantograph and a lit front cab.
+    poly([[-10,21],[10,21],[11,-19],[7,-27],[-7,-27],[-11,-19]],'#0d1a24');
+    poly([[-9,18],[9,18],[9,-18],[5.5,-24],[-5.5,-24],[-9,-18]],'#ffc478','#ffe7a3',1);
+    ctx.fillStyle='#324c57';ctx.fillRect(-7,-17,14,7);ctx.fillStyle='#54717a';ctx.fillRect(-6,-6,12,12);
+    line(-5,-4,4,4,'#e9eee2',1);line(4,4,-4,5,'#e9eee2',1);line(-8,10,8,10,'#916f48',1);
+    circ(-5,-18,1.65,'#f6ffe0');circ(5,-18,1.65,'#f6ffe0');line(-7,17,7,17,'#f96e65',2);
+    if(band[0]>.07&&!reduced.matches){ctx.globalAlpha=.25+band[0]*.5;line(-6,21,-6,22+band[0]*18,tones[0],2);line(6,21,6,22+band[0]*18,tones[0],2);ctx.globalAlpha=1;}
     ctx.restore();
-    const dark = phase === 'fade' ? phaseTime / FADE : fadeIn;
-    if (dark > 0) {
-      ctx.fillStyle = `rgba(5,9,17,${Math.min(1, dark)})`;
-      ctx.fillRect(0, 0, vw, vh);
+    if(live&&locked&&chosen===dest&&band[2]>.2&&!reduced.matches&&dust.length<MAX_DUST&&Math.random()<.23){dust.push({x:p.x,y:p.y,dx:(Math.random()-.5)*32,dy:-10-Math.random()*16,t:.3+Math.random()*.45});}
+  }
+  function readout(){
+    const short=H<530, left=clamp(W*.04,9,27), y=clamp(horizon+(near-horizon)*.67,horizon+18,H-45);
+    const length=clamp(W*.12,27,80), tags=short?['T','M','C']:['TRẦM','TRUNG','CAO'];
+    for(let i=0;i<3;i++){const by=y+i*13;ctx.fillStyle='#071922b8';ctx.fillRect(left,by,length,5);ctx.fillStyle=tones[i];ctx.fillRect(left,by,length*band[i],5);label(tags[i],left+length+5,by+5,8,'#c5d7d6','left');}
+    if(locked&&chosen===dest&&(foil>.03||live)){
+      const x=W-left-length;ctx.fillStyle='#101c2a';ctx.fillRect(x,y,length,5);ctx.fillStyle='#ffeabc';ctx.fillRect(x,y,length*foil,5);label(foil>.995?'VÉ ÁNH KIM':'NẠP VÉ',x+length,y-4,9,'#ffe9ba','right');
     }
   }
-
-  // ---------- loop ----------
-  let last = 0;
-  function loop(now) {
-    requestAnimationFrame(loop);
-    if (document.hidden) { last = now; return; }
-    const dt = Math.min(.05, (now - last) / 1000 || 0);
-    last = now;
-    if (++frameNo % 20 === 0) {
-      const a = area();
-      if (vw !== canvas.clientWidth || vh !== canvas.clientHeight || Math.abs(a.h - field.h) > 2 || Math.abs(a.y - field.y) > 2) relayout();
-    }
-    step(dt);
-    render();
+  function render(dt){
+    sky();river();route();train();readout();
+    for(let i=dust.length-1;i>=0;i--){const v=dust[i];v.t-=dt;if(v.t<=0){dust.splice(i,1);continue;}v.x+=v.dx*dt;v.y+=v.dy*dt;ctx.globalAlpha=clamp(v.t*2);ctx.fillStyle='#ffe8b5';ctx.fillRect(v.x,v.y,2,2);}ctx.globalAlpha=1;
   }
-  addEventListener('resize', relayout);
-  addEventListener('load', () => {
-    stars = Array.from({ length: 90 }, () => ({ x: Math.random(), y: Math.random(), s: rand(.8, 2.2), p: rand(0, 7) }));
-    relayout();
-    newCity();
-    requestAnimationFrame(loop);
-  });
-  // For tests: advance without drawing.
-  window.beatGame = {
-    step,
-    stats: () => ({
-      city: cityNo + 1, theme: theme.name, phase, district: DISTRICTS[district].name,
-      floors: built, total, lots: lots.length, finished: lots.filter(b => b.floors >= b.target).length,
-      landmarks: lots.filter(b => b.mark && b.floors >= b.target).length,
-      sites: sites.length, queue: queue.length, drops, fireworks: fired, cars: cars.length, particles: parts.length, rockets: rockets.length
-    })
-  };
+  function frame(now){
+    raf=0;if(!active||document.hidden)return;
+    const dt=lastFrame?Math.min(.055,Math.max(0,(now-lastFrame)/1000)):0;lastFrame=now;clock+=dt;
+    listen(dt);step(dt);render(dt);schedule();
+  }
+  function schedule(){if(!raf&&active&&!document.hidden)raf=requestAnimationFrame(frame);}
+  document.addEventListener('visibilitychange',()=>{lastFrame=0;if(document.hidden){cancelAnimationFrame(raf);raf=0;peak=shock=0;beatAt=-Infinity;band.fill(0);}else schedule();});
+  measure();
 })();

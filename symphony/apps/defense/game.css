@@ -54,3 +54,4 @@ body>header strong{margin:0}
 #musicToggle[aria-expanded=true]{color:#ffdc8e}
 @media(max-width:370px){#battleTools button{padding:5px;font-size:12px;min-width:42px}}
 @media(max-height:650px){#battleTools{opacity:.88}}
+#welcomeOverlay .resonanceGuide{margin:0 0 12px;color:#a8e5e0;font-size:13px}

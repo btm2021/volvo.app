@@ -1,6 +1,6 @@
 beatFeel.app({
   title:'Thủ Thành · Fjord',
-  css:['game.css?v=5','apps/defense/game.css?v=2'],
+  css:['game.css?v=5','apps/defense/game.css?v=3'],
   html:`
 <canvas id="gameCanvas"></canvas>
 <header><a href="../" aria-label="Kho ứng dụng">‹</a><strong>Thủ Thành</strong><b id="statusBar"></b><button id="expand" aria-label="Toàn màn hình">⛶</button></header>
@@ -10,6 +10,7 @@ beatFeel.app({
 <div id="modes"><button data-battle="story">Chiến dịch</button><button data-battle="endless">Vô tận</button><button data-battle="siege">Săn trùm</button></div>
 <p id="rules"></p>
 <button id="pilot"></button>
+<small class="resonanceGuide">Trầm dội sóng xung kích · Trung đóng băng · Cao gọi sét</small>
 <button id="startChill" class="primary">Ra trận</button>
 <small>Chỉ chơi khi xe đã đỗ.</small></div></section>
 <nav id="battleTools" hidden><button id="battleHome">Chế độ</button><button id="autoBuild">AI bật</button><button id="musicToggle" aria-controls="deck" aria-expanded="false">Nhạc</button><button id="pauseRun">Tạm dừng</button></nav>
@@ -20,5 +21,5 @@ beatFeel.app({
 <button id="again" class="primary"></button><button id="changeMode">Đổi chế độ</button><button id="wipe">Xóa tiến trình</button></div></section>
 <section id="deck" hidden></section>`,
   scripts:['../music/ui.js?v=4','../music/rhythm.js?v=8','../music/android-output.js?v=4','../deck.js?v=2',
-    'beat-motion.js?v=1','apps/defense/atlas.js?v=1','apps/defense/game.js?v=6','../music/player.js?v=11']
+    'beat-motion.js?v=1','band-resonance.js?v=1','apps/defense/atlas.js?v=1','apps/defense/game.js?v=7','../music/player.js?v=11']
 });

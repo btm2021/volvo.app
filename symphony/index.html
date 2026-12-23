@@ -26,6 +26,6 @@
     document.write(css.map(href=>'<link rel="stylesheet" href="'+href+'">').join('')+
       '<body>'+html+scripts.map(script).join(''));
   }};
-  document.write(script('apps/'+id+'/app.js?v='+encodeURIComponent(query.get('v')||'2')));
+  document.write(script('apps/'+id+'/app.js?v='+encodeURIComponent(query.get('v')||'3')));
 })();
 </script>

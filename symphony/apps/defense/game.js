@@ -83,6 +83,13 @@
   let live = false; // false while the welcome screen shows a demo that is never saved
   let run, fx = [], shots = [], time = 0;
   let energy = 0, bass = 0, mid = 0, high = 0, beatAge = 9, beats = 0;
+  const music = window.createBandResonance();
+  const spells = [
+    { color: 34, name: 'DỘI ĐẤT', origin: [37, 80] },
+    { color: 181, name: 'BĂNG TUYẾN', origin: [50, 83] },
+    { color: 274, name: 'LÔI QUANG', origin: [63, 80] }
+  ];
+  let casts = [], notes = [0, 0, 0];
 
   function newRun() {
     const hp = 20 + meta.lv.wall * 4;
@@ -91,7 +98,7 @@
       owned: {}, built: 0, bosses: 0, phase: 'wave', timer: 0, spawn: 0, think: 0, keepCool: 0, offer: [], choice: 0,
       mods: { dmg: meta.lv.forge * .07, rate: 0, range: 0, archer: 0, cannon: 0, frost: 0, splash: 0, slow: 0, chain: 0, gold: 0, keep: 1, crit: 0, drum: 0, rain: 0, elite: 0, bank: 0 }
     };
-    shots = []; fx = []; resetShop();pause(false);
+    shots = []; fx = []; casts = []; notes = [0, 0, 0]; beatAge = 9; beats = 0; resetShop();pause(false);
     $('battleTools').hidden=!live;
     if(mode==='siege')run.gold+=150;
     $('draft').hidden = $('camp').hidden = true;
@@ -340,18 +347,45 @@
       banner('Mưa tên!');
     }
   }
+  // Three signals, three different decisions on the field. The foremost enemy
+  // anchors the spell, so its impact is visible even before a tower is bought.
+  function cast(i) {
+    if (!live || run.phase !== 'wave') return;
+    const leadFoe = run.foes.reduce((best, f) => f.hp > 0 && (!best || f.s > best.s) ? f : best, null);
+    const spot = leadFoe || {x: 10, y: 16}, x = spot.x, y = spot.y;
+    const level = music.levels[i], radius = 9 + 6 * level;
+    const stroke = {i, x, y, radius, lines: [], age: 0, ttl: i === 1 ? .84 : .64};
+    if (casts.length === 10) casts.shift();
+    casts.push(stroke); notes[i]++;
+    if (!leadFoe) return;
+    const targets = near(x, y, radius).sort((a,b) => b.s - a.s);
+    if (i === 0) {
+      for (const f of targets) {
+        f.s = Math.max(0, f.s - (f.type === 'boss' ? .6 : 2.1) * (.65 + level));
+        hurt(f, 1.5 * harmMul() * (1 + level));
+      }
+    } else if (i === 1) {
+      for (const f of targets) {
+        f.slow = Math.max(f.slow, .66 + .55 * level);
+        f.drag = Math.max(f.drag, f.type === 'boss' ? .22 : .46);
+      }
+    } else {
+      let previous = {x: spells[i].origin[0], y: spells[i].origin[1]};
+      for (const f of targets.slice(0, 3)) {
+        stroke.lines.push([previous.x, previous.y, f.x, f.y]);
+        hurt(f, (2 + level * 2) * harmMul()); previous = f;
+      }
+    }
+  }
   const motion = window.createBeatMotion();
   function listen(dt) {
-    // Read once per frame: the beat flag is consumed by the read.
-    const s = window.rhythm?.sample() || {}, pulse = s.pulse || 0;
-    const ease = (old, v) => old + (v - old) * Math.min(1, dt * (v > old ? 18 : 5));
-    bass = ease(bass, s.bass ?? pulse);
-    mid = ease(mid, s.mid ?? pulse * .7);
-    high = ease(high, s.high ?? pulse * pulse);
-    energy += ((s.level ?? pulse) - energy) * Math.min(1, dt * 1.5);
+    music.read(dt);
+    [bass, mid, high] = music.levels;
+    energy = .5 * bass + .35 * mid + .15 * high;
     beatAge += dt;
-    motion.update(dt, s.bass ?? bass, s.mid ?? mid, s.high ?? high, s.beat);
-    if (motion.hit && run.phase !== 'over') onBeat();
+    motion.update(dt, bass, mid, high, music.hits[0]);
+    if (motion.hit && run.phase === 'wave') onBeat();
+    for (let i = 0; i < spells.length; i++) if (music.hits[i]) cast(i);
   }
 
   // ---------- update ----------
@@ -367,6 +401,8 @@
     time += dt; titleAge += dt;
     if(!paused&&selected<0)listen(dt);
     if(live&&(paused||selected>=0))return;
+    for (const c of casts) c.age += dt;
+    casts = casts.filter(c => c.age < c.ttl);
     for (const p of fx) { p.life -= dt; if (p.vx !== undefined) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 26 * dt; } }
     fx = fx.filter(p => p.life > 0);
 
@@ -563,6 +599,64 @@
       ctx.fillStyle=f.slow>0?'#95eaff':'#ff7e67';ctx.fillRect(x-r,y-r-4,r*2*Math.max(0,f.hp/f.max),4);
     }
   }
+  function drawResonance() {
+    if (!live) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 3; i++) {
+      const v = music.levels[i], a = music.accents[i], sp = spells[i];
+      if (v + a < .035) continue;
+      const x = X(sp.origin[0]), y = Y(sp.origin[1]);
+      const r = unit * (1.6 + v * 3.7), tip = y - unit * (4 + 11 * v);
+      light(sp.color, x, y, r * (4 + a), r * 5, .45 + .5 * v);
+      ctx.strokeStyle = `hsla(${sp.color},95%,72%,${.35 + v * .55})`;
+      ctx.lineWidth = Math.max(1.25, unit * .35);
+      ctx.beginPath(); ctx.moveTo(x-r,y); ctx.lineTo(x,tip); ctx.lineTo(x+r,y);
+      ctx.lineTo(x,y+r*.5); ctx.closePath(); ctx.stroke();
+    }
+    for (const c of casts) {
+      const t = c.age / c.ttl, a = 1 - t, sp = spells[c.i];
+      const x = X(c.x), y = Y(c.y);
+      const rx = Math.max(1, (X(c.radius)-X(0)) * (.18 + t * .82));
+      const ry = Math.max(1, (Y(c.radius)-Y(0)) * (.18 + t * .82));
+      ctx.strokeStyle = `hsla(${sp.color},100%,69%,${a})`;
+      ctx.lineWidth = Math.max(1, unit * (.35 + a * .6));
+      if (c.i === 0) {
+        for (const k of [1, .72]) {
+          ctx.beginPath();ctx.ellipse(x,y,rx*k,ry*k,0,0,TAU);ctx.stroke();
+        }
+        for (let n = 0; n < 10; n++) {
+          const p = n * TAU / 10;
+          ctx.beginPath();ctx.moveTo(x + rx*Math.cos(p),y+ry*Math.sin(p));
+          ctx.lineTo(x+rx*1.16*Math.cos(p),y+ry*1.16*Math.sin(p));ctx.stroke();
+        }
+      } else if (c.i === 1) {
+        for (let n = 0; n < 6; n++) {
+          const ang = n * TAU / 6, dx = rx*Math.cos(ang), dy=ry*Math.sin(ang);
+          ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+dx,y+dy);
+          for (const side of [-1,1]) {
+            ctx.moveTo(x+dx*.52,y+dy*.52);
+            ctx.lineTo(x+dx*.73-dy*.19*side,y+dy*.73+dx*.19*side);
+          }
+          ctx.stroke();
+        }
+      } else {
+        const segments = c.lines.length ? c.lines : [[...sp.origin,c.x,c.y]];
+        for (const [x0,y0,x1,y1] of segments) {
+          ctx.beginPath();ctx.moveTo(X(x0),Y(y0));
+          for (let n=1;n<=6;n++) {
+            const u=n/6, dx=X(x1)-X(x0), dy=Y(y1)-Y(y0);
+            const bend=n===6 ? 0 : (n%2===0?1:-1)*Math.min(7*unit,Math.hypot(dx,dy)*.09)*a;
+            const len=Math.hypot(dx,dy)||1;
+            ctx.lineTo(X(x0)+dx*u-dy/len*bend,Y(y0)+dy*u+dx/len*bend);
+          }
+          ctx.stroke();
+        }
+      }
+      light(sp.color,x,y,unit*(8+12*a),unit*(8+12*a),.7*a);
+    }
+    ctx.restore();
+  }
   function render(){
     terrain();
     ctx.drawImage(landscape,0,0,vw,vh);
@@ -584,6 +678,7 @@
     run.towers.forEach((t, i) => t && drawTower(t, i));
     drawKeep();
     for (const f of run.foes) drawFoe(f);
+    drawResonance();
 
     for (const s of shots) {
       const x = X(s.x), y = Y(s.y);
@@ -670,6 +765,6 @@
   // For tests: advance without drawing.
   window.thuThanh = {
     step,
-    stats: () => ({ wave: run.wave, hp: run.hp, phase: run.phase, gold: run.gold, towers: run.towers.filter(Boolean).length, foes: run.foes.length, owned: run.owned, meta })
+    stats: () => ({ wave: run.wave, hp: run.hp, phase: run.phase, gold: run.gold, towers: run.towers.filter(Boolean).length, foes: run.foes.length, resonance: notes.slice(), hasSpectrum: music.live, owned: run.owned, meta })
   };
 })();

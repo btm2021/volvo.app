@@ -1,4 +1,6 @@
 (()=>{
+ // Opt in to the exact floating transport used by the games. The stage never reserves its height.
+ document.body.classList.add('chill');
  const mesh=document.querySelector('#mesh'),canvas=document.querySelector('#tunnel'),stage=mesh.parentNode;
  const ctx=mesh.getContext('2d'),gl=canvas.getContext('webgl',{antialias:false,alpha:false});
  const U_SEGS=96,V_SEGS=24;
@@ -82,6 +84,7 @@
       uniform float u_bass;
       uniform float u_mid;
       uniform float u_treble;
+      uniform float u_strike;
       uniform float u_segments;
       uniform float u_pattern;
       uniform float u_palette;
@@ -135,11 +138,11 @@
         // Kaleidoscope radial symmetry folding
         float seg = max(4.0, u_segments);
         float sector = 2.0 * PI / seg;
-        angle = mod(angle + u_time * 0.12 + u_mid * 0.25, sector);
+        angle = mod(angle + u_time * 0.12 + u_mid * 0.56, sector);
         angle = abs(angle - sector * 0.5);
 
         // Tunnel depth mapping
-        float depth = 0.65 / (r + 0.06 + u_bass * 0.015) + u_travel * 1.1;
+        float depth = (0.54 + 0.24 * u_bass) / (r + 0.06) + u_travel * 1.1;
         vec2 tunnelUV = vec2(angle * seg * 0.38, depth);
         float mask = smoothstep(0.02, 0.18, r);
         vec3 col = vec3(0.0);
@@ -161,7 +164,7 @@
           // 2: Geometric Grid
           vec2 g = abs(fract(tunnelUV * 1.8 - 0.5) - 0.5);
           float d = min(g.x, g.y);
-          float line = smoothstep(0.08 + u_bass * 0.03, 0.01, d);
+          float line = (1.0 - smoothstep(0.01, 0.08 + u_bass * 0.03, d));
           vec3 c = paletteColor(depth * 0.25 + tunnelUV.x * 0.1 + u_treble * 0.25, u_palette);
           col = c * (0.12 + line * (1.6 + u_treble * 0.9)) * mask;
         } else {
@@ -182,6 +185,9 @@
           col = acc * mask;
         }
 
+        // A kick sends a moving rim through the tunnel; only a measured hit can launch it.
+        float rim = 1.0 - smoothstep(0.010, 0.030, abs(r - (0.68 - 0.50 * u_strike)));
+        col += vec3(0.25, 0.70, 0.90) * (u_strike * rim);
         // Vignette & core hole
         col *= smoothstep(0.0, 0.09, r);
         col = pow(clamp(col, 0.0, 1.8), vec3(0.92));
@@ -231,6 +237,7 @@
           bass: gl.getUniformLocation(program, 'u_bass'),
           mid: gl.getUniformLocation(program, 'u_mid'),
           treble: gl.getUniformLocation(program, 'u_treble'),
+          strike: gl.getUniformLocation(program, 'u_strike'),
           segments: gl.getUniformLocation(program, 'u_segments'),
           pattern: gl.getUniformLocation(program, 'u_pattern'),
           palette: gl.getUniformLocation(program, 'u_palette')
@@ -251,41 +258,70 @@
  function step(d){select.selectedIndex=(mode+d+10)%10;change()}
  document.querySelector('#left').onclick=()=>step(-1);
  document.querySelector('#right').onclick=()=>step(1);
- stage.onpointerdown=e=>{stage.setPointerCapture(e.pointerId);down=e.clientX};
+ const toggleControls=()=>document.body.classList.toggle('cinema');
+ stage.onpointerdown=e=>{
+   if(!e.isPrimary||e.button!==0)return;
+   stage.setPointerCapture(e.pointerId);down={id:e.pointerId,x:e.clientX,y:e.clientY};
+ };
  stage.onpointerup=e=>{
-   const dx=e.clientX-down;
-   if(Math.abs(dx)>38)step(dx<0?1:-1);else document.body.classList.toggle('cinema')
+   if(!down||down.id!==e.pointerId)return;
+   const dx=e.clientX-down.x,dy=e.clientY-down.y;down=null;
+   if(Math.abs(dx)>38&&Math.abs(dx)>Math.abs(dy)*1.25)step(dx<0?1:-1);
+   else if(Math.hypot(dx,dy)<16)toggleControls();
+ };
+ stage.onlostpointercapture=stage.onpointercancel=()=>{down=null};
+ stage.onkeydown=e=>{
+   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();step(e.key==='ArrowLeft'?-1:1)}
+   else if((e.key==='Enter'||e.key===' ')&&!e.repeat){e.preventDefault();toggleControls()}
  };
  canvas.onwebglcontextlost=e=>{e.preventDefault();change()};
  canvas.onwebglcontextrestored=()=>{uniforms={};init();change()};
  const {sin,cos,PI}=Math;
- function draw(t){
+ const band=n=>Number.isFinite(n)?Math.min(1,Math.max(0,n)):0;
+ let lo=0,body=0,air=0,strike=0;
+ // The Android bridge returns three measured bands, not a full spectrum. BPM-only samples
+ // deliberately target zero. Short release tails ease the transition back to the dry scene.
+ function react(s,dt){
+   const follow=(from,to)=>from+(to-from)*(1-Math.exp(-dt*(to>from?24:8)));
+   const live=Number.isFinite(s.bass)&&Number.isFinite(s.mid)&&Number.isFinite(s.high);
+   lo=follow(lo,live?band(s.bass):0);body=follow(body,live?band(s.mid):0);air=follow(air,live?band(s.high):0);
+   strike=live&&s.beat?1:strike*Math.exp(-dt*5.5);
+ }
+ function draw(t,dt){
    const el=useGL?canvas:mesh,ratio=Math.min(useGL?1:1.6,(useGL?760:1280)/Math.max(stage.clientWidth,stage.clientHeight));
    const w=Math.max(1,Math.round(stage.clientWidth*ratio)),h=Math.max(1,Math.round(stage.clientHeight*ratio));
    if(el.width!==w||el.height!==h){el.width=w;el.height=h}
-   // BPM fallback can drive brightness, but only FFT supplies the three bands.
-   const {bass=0,mid=0,high=0,pulse=0,level=pulse}=window.rhythm.sample();
-   const drive=.55*level+.45*bass;
+   react(window.rhythm.sample(),dt); // sample once so transient kicks are not consumed twice
+   const level=.50*lo+.32*body+.18*air,drive=.72*lo+.28*strike;
+   stage.classList.add('rendering');
    if(useGL){
      gl.viewport(0,0,w,h);gl.uniform2f(uniforms.resolution,w,h);
      gl.uniform1f(uniforms.time,t);gl.uniform1f(uniforms.travel,t*.46);
-     gl.uniform1f(uniforms.bass,drive);gl.uniform1f(uniforms.mid,.12+.75*mid+.15*level);gl.uniform1f(uniforms.treble,.08+.85*high+.25*level);
+     gl.uniform1f(uniforms.bass,drive);gl.uniform1f(uniforms.mid,body);gl.uniform1f(uniforms.treble,air);gl.uniform1f(uniforms.strike,strike);
      gl.uniform1f(uniforms.segments,6+(mode-6)*2);gl.uniform1f(uniforms.pattern,mode-6);gl.uniform1f(uniforms.palette,mode-6);
      gl.drawArrays(gl.TRIANGLES,0,6);return
    }
    ctx.clearRect(0,0,w,h);ctx.save();ctx.translate(w/2,h/2);
    const size=Math.min(w,h),g=ctx.createLinearGradient(-size*.4,-size*.32,size*.4,size*.32);
-   ['#38bffb','#9cfff4','#87a0fa','#ff9973','#ffe5b5'].forEach((color,i)=>g.addColorStop(i/4,color));
-   ctx.strokeStyle=g;ctx.globalCompositeOperation='lighter';ctx.lineWidth=ratio*(.83+.88*level+.8*high);
+   const hue=198-80*body;
+   g.addColorStop(0,'hsl('+hue+' 90% 61%)');g.addColorStop(.24,'#9cfff4');
+   g.addColorStop(.54,'hsl('+(235+66*air)+' 88% 74%)');g.addColorStop(.79,'#ff9973');g.addColorStop(1,'#ffe5b5');
+   ctx.strokeStyle=g;ctx.globalCompositeOperation='lighter';
+   if(strike>.015){
+     const radius=size*(.68-.50*strike);
+     ctx.globalAlpha=.5*strike;ctx.lineWidth=ratio*(1.5+2*strike);
+     ctx.beginPath();ctx.arc(0,0,radius,0,2*PI);ctx.stroke();
+   }
+   ctx.lineWidth=ratio*(.75+.45*level+1.1*air);
    if(mode<5){
-     const target=shapes[mode],a=t*.46+.26*mid,b=.76+.45*sin(t*.58),ca=cos(a),sa=sin(a),cb=cos(b),sb=sin(b);
+     const target=shapes[mode],a=t*.46+.64*body,b=.76+.45*sin(t*.58)+.24*body,ca=cos(a),sa=sin(a),cb=cos(b),sb=sin(b);
      for(let k=0;k<points.length;k++)points[k]+=(target[k]-points[k])*.08;
      let k=0;
      for(let j=0;j<V_SEGS;j++){
-       ctx.beginPath();ctx.globalAlpha=.29+.21*cos(j*.26+t)+level*.3+high*.16;
+       ctx.beginPath();ctx.globalAlpha=.29+.21*cos(j*.26+t)+level*.3+air*.16;
        for(let i=0;i<=U_SEGS;i++){
          const x=points[k++],y=points[k++],z=points[k++],v=x*sa+z*ca;
-         const scale=size*(.137+.058*drive+.012*high+.01*sin(t*1.1+i*PI/24))/(1-.062*(v*cb-y*sb));
+         const scale=size*(.137+.089*drive+.015*air+.01*sin(t*1.1+i*PI/24))/(1-.062*(v*cb-y*sb));
          ctx.lineTo(scale*(x*ca-z*sa),scale*(y*cb+v*sb))
        }
        ctx.stroke()
@@ -294,20 +330,20 @@
      for(let j=0;j<54;j++){
        const d=(j+t*9%1)/54;ctx.globalAlpha=.14+.65*d;ctx.beginPath();
        for(let i=-60;i<=60;i++){
-         const x=i/60;ctx.lineTo(x*w*(.53+d),h*(d*d-.18)-size*(.12*sin(6*x+t+d*7)+.09*cos(12*x-d*5)+.07*sin(23*x+d*12+t*2))*(.62+drive+.48*mid))
+         const x=i/60;ctx.lineTo(x*w*(.53+d),h*(d*d-.18)-size*(.12*sin(6*x+t+d*7)+.09*cos(12*x-d*5)+.07*sin(23*x+d*12+t*2))*(.58+1.25*drive+.64*body))
        }ctx.stroke()
      }
    }else{
      for(let j=0;j<32;j++){
        const z=((j+t*4)%32)/32;ctx.globalAlpha=.75*(1-z);ctx.beginPath();
        for(let i=0;i<=192;i++){
-         const a=i*PI/96,r=size*(.9+.23*drive+.12*high)*z*z*(.72+.18*sin(a*mode+t+z*8)+.09*cos(a*mode*2-t));
+         const a=i*PI/96,r=size*(.86+.37*drive+.13*air)*z*z*(.72+.18*sin(a*mode+t+z*8)+.09*cos(a*mode*2-t));
          ctx.lineTo(r*cos(a+z),r*sin(a+z))
        }ctx.stroke()
      }
    }
    ctx.restore()
  }
- function tick(ms){if(!document.hidden&&ms-last>=32){last=ms;draw(window.rhythm.position()*.001)}requestAnimationFrame(tick)}
+ function tick(ms){if(!document.hidden&&ms-last>=32){const dt=Math.min(.12,(ms-last)*.001);last=ms;draw(window.rhythm.position()*.001,dt)}requestAnimationFrame(tick)}
  requestAnimationFrame(tick)
 })();

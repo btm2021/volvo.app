@@ -1,0 +1,29 @@
+:root{--accent:#aaf8df;--ct-ink:#101f30;--ct-paper:#f9eac0;--ct-border:#9ad5ce48}
+body{background:#091724}
+header.ct-header{position:fixed;inset:0 0 auto;z-index:7;background:linear-gradient(#0a1622dc,transparent);pointer-events:none}
+.ct-header strong{font-size:16px;letter-spacing:.06em}.ct-header #cityMusic{font-size:13px;border:1px solid var(--ct-border);padding-inline:14px}
+body .city-intro#welcomeOverlay{background:linear-gradient(180deg,#0c192a0d 4%,#0c192a18 18%,#0a1e2eeb 58%,#0b1b29 79%),var(--game-cover) center top/auto max(62vh,360px) no-repeat #0b1b29!important}
+.city-intro#welcomeOverlay .hero{margin:auto auto 0;padding:74px 7vw max(5vh,24px);width:min(100%,620px)}
+.ct-kicker{display:flex;align-items:center;gap:9px;letter-spacing:.14em;font:700 11px/1.5 system-ui,sans-serif;color:#c0dbd7}
+.ct-kicker>b{background:var(--accent);color:var(--ct-ink);border-radius:4px;font-size:12px;letter-spacing:.02em;padding:2px 5px}
+.city-intro#welcomeOverlay h1{font-size:clamp(48px,11vw,86px);letter-spacing:-.065em;color:#fff4cd;line-height:.98;margin:.18em 0}
+.city-intro#welcomeOverlay h1 span{font-size:clamp(14px,3.1vw,22px);line-height:1.5;letter-spacing:.15em;margin-top:.5em;color:var(--accent)}
+.city-intro#welcomeOverlay p{color:#dce9e6;max-width:42ch;line-height:1.5}
+.ct-ticket-line{display:flex;align-items:center;gap:7px;font:700 10px/1 monospace;color:#8ab3b3;margin:18px 0}.ct-ticket-line i{width:6px;height:6px;border-radius:50%;background:#aaf8df}.ct-ticket-line i:not(:first-child){flex:1;height:2px;border-radius:0;background:#729c9b66}
+.city-intro#welcomeOverlay #startChill{border-radius:10px;background:#aaf8df;color:#10251f;justify-content:space-between;padding-inline:20px}
+#cityHud,#cityConsole{position:fixed;z-index:2;left:50%;transform:translateX(-50%);width:min(92%,530px);font-variant-numeric:tabular-nums}
+#cityHud{top:clamp(65px,9vh,87px);display:flex;justify-content:space-between;align-items:start;pointer-events:none;gap:8px}
+.ct-ticket{max-width:68%;padding:6px 13px 9px;background:var(--ct-paper);border-left:5px solid #f6af66;border-radius:2px 8px 8px 2px;color:var(--ct-ink);box-shadow:0 3px 16px #0004}
+.ct-ticket .ct-kicker{color:#4e5e53;font-size:10px;gap:14px}.ct-ticket>b{display:block;font-size:clamp(19px,3vw,28px);line-height:1.18}.ct-ticket small{color:#4a5b57;font-size:11px}
+.ct-stats{text-align:right;display:grid;gap:2px;color:#e5fbf3;font-size:14px;font-weight:650;text-shadow:0 2px 7px #00141f}.ct-stats span:last-child{color:#a2b6be;font-size:11px}.ct-stats span[data-live=true]{color:var(--accent)}
+#cityConsole{bottom:max(9px,env(safe-area-inset-bottom));padding:6px 9px 4px;background:#081b29ee;border:1px solid var(--ct-border);border-radius:16px;box-shadow:0 6px 15px #03142266}
+#ctFeedback{min-height:1.42em;margin:0 3px 5px;font-size:12px;font-weight:600;color:#e1e9dd}
+.ct-switches{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px}
+.ct-switches button{display:block;min-height:52px;margin:0;border-radius:9px;border:1px solid #7599997a;background:#1a3342;color:#f4f8eb;text-align:left;padding:5px 12px;box-shadow:inset 3px 0 var(--line,#aaf8df)}
+.ct-switches button:last-child{text-align:right;box-shadow:inset -3px 0 var(--line,#aaf8df)}.ct-switches small{display:block;font-size:9px;font-weight:750;letter-spacing:.13em;color:#c6d7d8}.ct-switches b{font-size:clamp(13px,2.6vw,17px)}.ct-switches [aria-pressed=true]{outline:2px solid var(--line);outline-offset:-2px;background:#284858}.ct-switches button:disabled{opacity:.7;cursor:default}
+.ct-foot{display:flex;align-items:center;justify-content:space-between;gap:4px}.ct-foot button{min-height:38px;background:none;color:#bdd5db;font-size:12px;white-space:nowrap}.ct-foot [aria-pressed=true]{color:#aaf8df}.ct-foot small{font:600 10px system-ui;color:#93aeb2}
+.city-player #cityConsole,.cinema #cityConsole,.cinema #cityHud{display:none}body:not(.city-player) #deck{display:none!important}
+@media(min-aspect-ratio:9/10){body .city-intro#welcomeOverlay{background:linear-gradient(90deg,#0a1a29 12%,#0a1d2dee 36%,#0a1d2d15 85%),var(--game-cover) right center/auto 120% no-repeat #0a1a29!important}.city-intro#welcomeOverlay .hero{width:min(58%,580px);margin:auto auto auto 0;padding:66px 4vw 12px}.city-intro#welcomeOverlay h1{font-size:clamp(35px,7vh,74px)}}
+@media(max-height:540px){#cityHud{top:54px;width:94%;max-width:none}.ct-ticket{padding:3px 9px}.ct-ticket>b{font-size:18px}#cityConsole{width:min(72%,450px);padding:4px 8px 0}.ct-switches button{min-height:40px;padding:3px 10px}.ct-foot button{min-height:32px}.ct-ticket-line{margin:8px 0}.city-intro#welcomeOverlay .hero{padding-top:54px}.city-intro#welcomeOverlay #startChill{min-height:40px}}
+
+.ct-stamp-ready .ct-switches [aria-pressed=true]{background:#568270;outline:3px solid #e6f9bc}

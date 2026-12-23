@@ -78,8 +78,11 @@
   const found = new Set();
   let time = 0, zone = 0, visit = 0, zoneTime = 0, zoneEaten = 0, dive = 0, nextZone = 0, visited = false;
   let eaten = 0, born = 0, beats = 0, visitors = 0, dances = 0;
+  const music = window.createBandResonance();
+  const bloom = {x:.66, y:.38};
+  let swells = [], chorusAngle = 0, blooms = 0, hudTop = 0;
   let energy = 0, bass = 0, mid = 0, high = 0, beatGlow = 0, current = 0, flow = 1, flowPhase = 0;
-  let dance = 0, danceWait = 25, loud = 0, foodCd = 0, sinceFood = 0, bubbleAcc = 0, refill = 3, frameNo = 0;
+  let dance = 0, foodCd = 0, sinceFood = 0, bubbleAcc = 0, refill = 3, frameNo = 0;
   const vents = [.14, .57, .86];
   const cycle = () => Math.floor(visit / ZONES.length);
   const floorY = () => field.h - clamp(field.h * .075, 26, 62);
@@ -106,6 +109,7 @@
       if (visitor) { visitor.x *= sx; visitor.y *= sy; }
     }
     field = next;
+    hudTop = document.querySelector('header').getBoundingClientRect().bottom;
     const u = clamp(Math.min(field.w, field.h * 1.35) / 720, .66, 1.2);
     if (Math.abs(u - unit) > .001) { unit = u; sprites.clear(); }
     sized = true;
@@ -115,30 +119,47 @@
   // ---------- music ----------
   const motion = window.createBeatMotion();
   function listen(dt) {
-    // Read exactly once per frame: the beat flag is consumed by the read.
-    const s = window.rhythm?.sample() || {};
-    const pulse = s.pulse || 0;
-    const ease = (old, v) => old + (v - old) * Math.min(1, dt * (v > old ? 16 : 4));
-    bass = ease(bass, s.bass ?? pulse);
-    mid = ease(mid, s.mid ?? pulse * .7);
-    high = ease(high, s.high ?? pulse * pulse);
-    energy += ((s.level ?? pulse) - energy) * Math.min(1, dt * 1.2);
+    // Only measured bands move the water. The SoundCloud transport/BPM clock
+    // can continue while this browser has no FFT bridge; it is not a spectrum.
+    music.read(dt);
+    [bass, mid, high] = music.levels;
+    energy = .48 * bass + .34 * mid + .18 * high;
     beatGlow = Math.max(0, beatGlow - dt * 3);
     foodCd -= dt; sinceFood += dt;
-    motion.update(dt, s.bass ?? bass, s.mid ?? mid, s.high ?? high, s.beat);
+    motion.update(dt, bass, mid, high, music.hits[0]);
     if (motion.hit) onBeat();
-    // Without music the tank still feeds itself.
+    if (music.hits[1] && !dive) {
+      if (dance < .01) dances++;
+      dance = 1.6;
+    }
+    if (music.hits[2] && !dive) {
+      // A moving shoal of plankton, not a burst chosen by the frame clock.
+      blooms++;
+      bloom.x = .2 + .60 * (.5 + .5*Math.sin(blooms * 2.4));
+      bloom.y = .28 + .25 * (.5 + .5*Math.sin(blooms * 1.3));
+      drop(2, 2, bloom.x, bloom.y);
+      sparkle(bloom.x*field.w,bloom.y*field.h,302,9);
+    }
+    // Fish remain alive if the music is silent, but no coloured resonance food
+    // or sonar wave is awarded just because time passed.
     if (sinceFood > 2.6 && !dive) drop(2);
-    loud = energy > .55 ? loud + dt : 0;
-    danceWait -= dt;
-    if (!dance && !dive && danceWait <= 0 && (loud > 2.5 || danceWait < -70)) { dance = 11; danceWait = 45; dances++; toast('Đàn cá nhảy múa'); }
     dance = Math.max(0, dance - dt);
-    flowPhase += dt * (.09 + .14 * mid) * motion.pace;
+    chorusAngle += dt * (.4 + mid*3.8);
+    flowPhase += dt * (.09 + .48 * mid) * motion.pace;
     flow = Math.sin(flowPhase);
-    current += (flow * (7 + 70 * bass * bass) * unit - current) * Math.min(1, dt * 3);
+    current += (flow * (7 + 95 * bass) * unit - current) * Math.min(1, dt * 5);
   }
+  // Midrange draws a flowing ribbon and the musical shoal follows the very
+  // same curve. Its activity falls back to zero without measured input.
+  const ribbonY = x => field.h * (.48 + .105 * Math.sin(x * TAU + chorusAngle) +
+    .044 * Math.sin(x * TAU * 2 - chorusAngle * .6));
   function onBeat() {
     beats++; beatGlow = 1;
+    if (!dive) {
+      const x = vents[(beats - 1) % vents.length];
+      if (swells.length === 6) swells.shift();
+      swells.push({x, y:.81, t:0, strength:.55+.45*bass, touched:new Set()});
+    }
     if (foodCd <= 0 && !dive) { drop(bass > .65 ? 3 : 2, motion.band);
       foodCd = .85 / motion.pace; }
     for (const x of vents) for (let i = 0; i < 2; i++) bubble(x * field.w + rand(-8, 8), floorY() + rand(-4, 10), rand(2, 4 + 5 * bass));
@@ -148,7 +169,7 @@
       else if (k === 'squid' && f.kick <= 0 && Math.random() < .6) { const a = Math.atan2(f.vy, f.vx) + rand(-.4, .4); f.vx += Math.cos(a) * 110 * unit; f.vy += Math.sin(a) * 90 * unit; f.kick = .8; f.puff = 1; }
       else if (k === 'puffer') f.puff = 1;
       else if (k === 'shrimp' && Math.random() < .5) { f.vy -= rand(20, 70) * unit; f.vx += rand(-50, 50) * unit; }
-      else if (d.school && d.key % 3 === motion.band) {
+      else if (f.d.school && f.d.key % 3 === motion.band) {
         f.burst = 1; f.glow = 1;
         f.vy -= (20 + high * 50) * unit;
       }
@@ -156,8 +177,9 @@
   }
 
   // ---------- spawning ----------
-  function drop(n, band = -1) {
-    const x = (band < 0 ? rand(.1, .9) : .22 + .28 * band + rand(-.065, .065)) * field.w, y = ceiling() + field.h * rand(.01, .24);
+  function drop(n, band = -1, nx, ny) {
+    const x = (nx ?? (band < 0 ? rand(.1, .9) : .22 + .28 * band + rand(-.065, .065))) * field.w;
+    const y = ny == null ? ceiling() + field.h * rand(.01, .24) : ny * field.h;
     for (let i = 0; i < n && food.length < FOOD_MAX; i++)
       food.push({ band, x: clamp(x + rand(-55, 55) * unit, 8, field.w - 8), y: y + rand(-24, 24), vy: rand(22, 40) * unit, p: rand(0, TAU), rest: 0, eaten: false });
     if (ripples.length < 8) ripples.push({ x, y, t: 0 });
@@ -215,7 +237,7 @@
   }
   function feed(f, o) {
     o.eaten = true; eaten++; zoneEaten++;
-    const resonant = o.band >= 0 && o.band === motion.band && motion.pulse > .25;
+    const resonant = o.band >= 0 && music.levels[o.band] + music.accents[o.band] > .32;
     if (resonant) {
       f.burst = 1;
       sparkle(o.x, o.y, [40,165,285][o.band], 12);
@@ -266,17 +288,18 @@
         const dx = o.x - f.x, dy = o.y - f.y, q = dx * dx + dy * dy;
         if (q < near) { near = q; best = o; }
       }
-      if (best && !(dance && d.school)) {
+      if (best) {
         const dx = best.x - f.x, dy = best.y - f.y, n = Math.sqrt(near) || 1;
         if (n < L * .42 + 9) feed(f, best);
         else { const v = base * 1.8 + 30; ax += (dx / n * v - f.vx) * 2.6; ay += (dy / n * v - f.vy) * 2.6; }
       }
-      if (dance && d.school) {
-        const dx = f.x - field.w / 2, dy = (f.y - field.h * .45) * 1.35, n = Math.hypot(dx, dy) || 1;
-        const R = Math.min(field.w, field.h) * (.24 + .08 * (d.key % 3) / 2 + .09 * bass * beatGlow), v = base * 2 + 60 * energy;
-        const pull = clamp((R - n) / 50, -1.5, 1.5);
-        ax += ((-dy / n + dx / n * pull) * v - f.vx) * 2.4;
-        ay += ((dx / n + dy / n * pull) * v * .75 - f.vy) * 2.4;
+      if (dance && d.school && !best) {
+        const ribbon = ribbonY(f.x / field.w);
+        // Give individual species a lane inside the plume, not one shared point.
+        const target = ribbon + (d.key%3-1)*14*unit;
+        const pull = clamp((target-f.y)*1.8, -180*unit, 180*unit);
+        ay += (pull - f.vy*.6) * d.school * 3;
+        ax += f.face * base * music.levels[1] * 1.7;
       }
       const m = L * .9 + 16;
       if (f.x < m) ax += Math.min(2.5, (m - f.x) / m) * base * 3.5;
@@ -368,6 +391,20 @@
       if (o.y < floorY() + 4) { o.y += o.vy * dt; o.x = clamp(o.x + (current * .45 + Math.sin(o.p) * 9) * dt, 8, field.w - 8); }
       else { o.rest += dt; if (o.rest > 2.5) o.eaten = true; }
     }
+    const reach = Math.min(field.w * .78, field.h * 1.1);
+    for (const w of swells) {
+      w.t += dt * 1.17;
+      for (const f of fish) {
+        if (f.leave || w.t >= 1 || w.touched.has(f)) continue;
+        const dx = f.x-w.x*field.w, dy=f.y-w.y*field.h;
+        const distance = Math.hypot(dx,dy);
+        if (distance > w.t*reach) continue;
+        w.touched.add(f);
+        const impulse=(54+64*w.strength)*(1-w.t)*unit/(distance || 1);
+        f.vx += dx*impulse; f.vy += dy*impulse; f.glow=1; f.burst=.85;
+      }
+    }
+    swells = swells.filter(w=>w.t<1);
     for (const f of fish) swim(f, dt);
     food = food.filter(o => !o.eaten);
     fish = fish.filter(f => !f.out);
@@ -871,7 +908,7 @@
   }
   function hud() {
     if (document.body.classList.contains('cinema') || !document.body.classList.contains('chill')) return;
-    const z = ZONES[dive ? nextZone : zone], y = field.y + 8;
+    const z = ZONES[dive ? nextZone : zone], y = Math.max(field.y + 8, hudTop + 4);
     const depth = dive ? ZONES[zone].depth + (z.depth - ZONES[zone].depth) * dive / DIVE_TIME : z.depth + zoneTime * .08;
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
@@ -920,6 +957,48 @@
       ctx.globalAlpha = 1;
     }
   }
+  function drawWaterScore() {
+    ctx.save();
+    ctx.globalCompositeOperation='lighter';
+    // The measured signal changes the colour of a large region of water, not a tiny UI meter.
+    light(208, field.w*.42,field.h*.8,field.w*1.7,field.h*1.3,.56*bass);
+    light(163, field.w*.50,field.h*.44,field.w*1.45,field.h*.8,.46*mid);
+    light(302, bloom.x*field.w,bloom.y*field.h,field.w*.88,field.h*.76,.56*high);
+    for (const w of swells) {
+      const r=Math.max(1,w.t*Math.min(field.w*.78,field.h*1.1)), fade=(1-w.t)*w.strength;
+      for (const k of [1,.93]) {
+        ctx.beginPath();ctx.arc(w.x*field.w,w.y*field.h,r*k,0,TAU);
+        ctx.lineWidth = k===1 ? 2+3*fade : 1;
+        ctx.strokeStyle=hsl(k===1?194:216,96,73,fade*(k===1?.86:.48));ctx.stroke();
+      }
+    }
+    const strength=Math.min(1,mid*.8+music.accents[1]*.4);
+    if (strength>.025) {
+      for (let r=0;r<3;r++){
+        ctx.beginPath();
+        for (let n=0;n<=36;n++){
+          const u=n/36,x=u*field.w;
+          const y=ribbonY(u)+(r-1)*(10+field.h*.026*Math.sin(u*Math.PI));
+          if(n)ctx.lineTo(x,y);else ctx.moveTo(x,y);
+        }
+        ctx.strokeStyle=hsl(153+r*11,90,68,strength*(r===1?.55:.29));
+        ctx.lineWidth=(r===1?3:1.5)*unit;ctx.stroke();
+      }
+    }
+    // Floating luminous spores gather where the high notes feed the fish.
+    const shimmer=music.accents[2];
+    if (shimmer>.02) {
+      const cx=bloom.x*field.w, cy=bloom.y*field.h;
+      for(let n=0;n<9;n++){
+        const ang=n*TAU/9+.24, r=(1-shimmer)*74*unit+12*unit;
+        const x=cx+Math.cos(ang)*r,y=cy+Math.sin(ang)*r*.65, len=(2+3*shimmer)*unit;
+        ctx.strokeStyle=hsl(292+n*3,95,83,shimmer);ctx.lineWidth=1.6;
+        ctx.beginPath();ctx.moveTo(x-len,y);ctx.lineTo(x+len,y);
+        ctx.moveTo(x,y-len);ctx.lineTo(x,y+len);ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
   function render() {
     if (!sized || !vw || !vh) return;
     const p = dive ? clamp(dive / DIVE_TIME, 0, 1) : 0, fade = p * p * (3 - 2 * p);
@@ -945,6 +1024,7 @@
 
     ctx.save();
     ctx.translate(field.x, field.y);
+    drawWaterScore();
     if (visitor?.type === 'whale') drawVisitor();
     // Plants of the old zone sink away while the new ones rise.
     if (dive) { if (fade < .5) plants(zone, false, fade * 2 * field.h * .6); else plants(nextZone, false, (1 - fade) * 2 * field.h * .6); }
@@ -1025,7 +1105,7 @@
   // For tests: advance without drawing.
   window.beatGame = {
     step,
-    stats: () => ({ zone, name: ZONES[zone].name, cycle: cycle(), zoneTime: Math.round(zoneTime), species: found.size, fish: fish.length, maxGrow: +Math.max(0, ...fish.map(f => f.grow)).toFixed(2), eaten, born, beats, visitors, dances,
+    stats: () => ({ zone, name: ZONES[zone].name, cycle: cycle(), zoneTime: Math.round(zoneTime), species: found.size, fish: fish.length, maxGrow: +Math.max(0, ...fish.map(f => f.grow)).toFixed(2), eaten, born, beats, visitors, dances, blooms, swells:swells.length, hasSpectrum:music.live,
       food: food.length, bubbles: bubbles.length, sparks: sparks.length, toasts: toasts.length, dive: +dive.toFixed(1),
       out: fish.filter(f => !(f.x > -420 && f.x < field.w + 420 && f.y >= 0 && f.y <= field.h + 20)).length })
   };
