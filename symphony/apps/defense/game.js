@@ -91,7 +91,9 @@
       owned: {}, built: 0, bosses: 0, phase: 'wave', timer: 0, spawn: 0, think: 0, keepCool: 0, offer: [], choice: 0,
       mods: { dmg: meta.lv.forge * .07, rate: 0, range: 0, archer: 0, cannon: 0, frost: 0, splash: 0, slow: 0, chain: 0, gold: 0, keep: 1, crit: 0, drum: 0, rain: 0, elite: 0, bank: 0 }
     };
-    shots = []; fx = [];
+    shots = []; fx = []; resetShop();pause(false);
+    $('battleTools').hidden=!live;
+    if(mode==='siege')run.gold+=150;
     $('draft').hidden = $('camp').hidden = true;
     startWave();
   }
@@ -100,9 +102,12 @@
     const w = ++run.wave, n = Math.min(34, 7 + Math.floor(w * 1.4));
     run.queue = Array.from({ length: n }, (_, i) =>
       w > 2 && i % 4 === 3 ? 'runner' : w > 3 && i % 7 === 5 ? 'brute' : 'grunt');
-    if (w % 5 === 0) run.queue.push('boss');
-    run.phase = 'wave'; run.spawn = 1;
-    banner(w % 5 === 0 ? `Đợt ${w} · Trùm` : `Đợt ${w}`);
+    const boss=mode==='siege'||w%5===0;
+    if(mode==='siege')run.queue=Array.from({length:3+w},(_,i)=>i%2?'runner':'grunt');
+    if(boss)run.queue.push('boss');
+    if(mode==='siege')run.queue.push(...Array(w).fill(w>=4?'brute':'runner'));
+    run.phase='wave';run.spawn=1;
+    banner(boss?'Đợt '+w+' · Trùm':'Đợt '+w);
   }
 
   // ---------- AI ----------
@@ -164,31 +169,110 @@
     $('draft').hidden = true;
     startWave();
   }
-  function fall() {
-    const cleared = run.wave - 1, earned = cleared * 3 + run.bosses * 10;
-    meta.embers += earned; meta.runs++;
-    const record = run.wave > meta.best;
-    meta.best = Math.max(meta.best, run.wave);
-    // Permanent upgrades: always buy the cheapest one that is affordable.
-    const bought = {};
-    for (;;) {
-      const next = CAMP.filter(u => meta.lv[u.id] < u.max && u.base * (meta.lv[u.id] + 1) <= meta.embers)
-        .sort((a, b) => a.base * (meta.lv[a.id] + 1) - b.base * (meta.lv[b.id] + 1))[0];
-      if (!next) break;
-      meta.embers -= next.base * (meta.lv[next.id] + 1); meta.lv[next.id]++; bought[next.id] = true;
-    }
-    save();
-    run.phase = 'over'; run.timer = 10;
-    $('campTitle').textContent = `Thành thất thủ ở đợt ${run.wave}`;
-    $('campInfo').textContent = `${record ? 'Kỷ lục mới' : 'Kỷ lục: đợt ' + meta.best} · +${earned} tàn lửa · còn ${meta.embers}`;
-    $('campList').replaceChildren(...CAMP.map(u => {
-      const row = document.createElement('div');
-      row.className = bought[u.id] ? 'new' : '';
-      row.innerHTML = `<span>${u.name} <small>${u.text} mỗi cấp</small></span><b>${meta.lv[u.id]}/${u.max}</b>`;
+  const modes={
+    story:{name:'Chiến dịch',tip:'Bảo vệ thành qua 10 đợt. Trùm xuất hiện ở đợt 5 và 10.',limit:10},
+    endless:{name:'Vô tận',tip:'Không giới hạn số đợt. Quân địch mạnh dần sau mỗi vòng.',limit:0},
+    siege:{name:'Săn trùm',tip:'5 đợt, mỗi đợt một trùm. Khởi đầu với thêm 150 vàng.',limit:5}
+  };
+  let mode='story', auto=true, selected=-1, paused=false;
+  const chooseMode=id=>{
+    mode=id;
+    for(const b of document.querySelectorAll('[data-battle]'))b.setAttribute('aria-pressed',String(b.dataset.battle===id));
+    $('rules').textContent=modes[id].tip;
+  };
+  for(const b of document.querySelectorAll('[data-battle]'))b.onclick=()=>chooseMode(b.dataset.battle);
+  chooseMode(mode);
+  function resetShop(){
+    selected=-1;
+    $('buildMenu').hidden=true;
+  }
+  function setAuto(value){
+    auto=value;
+    $('autoBuild').textContent=auto?'AI bật':'Tự xây';
+    $('autoBuild').setAttribute('aria-pressed',String(auto));
+    $('pilot').textContent=auto?'AI tự xây và nâng cấp':'Tự chọn tháp và nâng cấp';
+    $('pilot').setAttribute('aria-pressed',String(auto));
+  }
+  $('pilot').onclick=$('autoBuild').onclick=()=>setAuto(!auto);
+  setAuto(true);
+  function shop(i){
+    if(run.phase!=='wave')return;
+    selected=i;
+    const t=run.towers[i];
+    $('shopTitle').textContent=(t?TOWERS[t.type].name+' · Cấp '+t.lv:'Xây tháp')+'   /   '+run.gold+' vàng';
+    $('buildList').replaceChildren(...(t?[t.type]:Object.keys(TOWERS)).map(type=>{
+      const k=TOWERS[type],cost=t?upCost(t):buildCost(type);
+      const b=document.createElement('button');
+      const pic=document.createElement('canvas');pic.width=pic.height=96;
+      pic.getContext('2d').drawImage(art[type],0,0,96,96);
+      const line=document.createElement('span');
+      const power=t?'Nâng cấp · +55% sức mạnh':({archer:'Bắn nhanh',cannon:'Nổ lan',frost:'Làm chậm',tesla:'Sét liên hoàn'})[type];
+      line.innerHTML='<b>'+k.name+'</b><small>'+power+'</small>';
+      const price=document.createElement('b');price.textContent=t&&t.lv>=5?'Tối đa':cost+' vàng';
+      b.append(pic,line,price);
+      b.disabled=run.gold<cost||!!(t&&t.lv>=5);
+      b.onclick=()=>{
+        if(selected!==i||run.towers[i]!==t||run.gold<cost||run.phase!=='wave')return;
+        run.gold-=cost;
+        if(t)t.lv++;
+        else {run.towers[i]={type,lv:1+run.mods.elite,cool:.1,aim:0,kick:0};run.built++;}
+        resetShop();ring(...PADS[i],13,k.hue);burst(...PADS[i],k.hue,14);
+      };
+      return b;
+    }));
+    $('buildMenu').hidden=false;
+  }
+  $('closeShop').onclick=resetShop;
+  function pause(value){
+    paused=value;$('pauseRun').textContent=paused?'Tiếp tục':'Tạm dừng';
+  }
+  $('pauseRun').onclick=()=>pause(!paused);
+  $('musicToggle').onclick=()=>{
+    const compact=document.body.classList.toggle('compactBattle');
+    $('musicToggle').setAttribute('aria-expanded',String(!compact));
+    if(compact)document.querySelector('aside').hidden=true;
+  };
+  function backToMenu(){
+    live=false;resetShop();pause(false);
+    $('camp').hidden=$('draft').hidden=$('deck').hidden=$('battleTools').hidden=true;
+    document.body.classList.remove('chill','cinema','compactBattle');
+    $('welcomeOverlay').style.display='';
+    relayout();newRun();
+  }
+  $('changeMode').onclick=backToMenu;
+  $('battleHome').onclick=()=>{
+    if(!live)return;
+    pause(true);$('leaveBattle').hidden=false;
+  };
+  $('stay').onclick=()=>{$('leaveBattle').hidden=true;pause(false)};
+  $('leave').onclick=()=>{$('leaveBattle').hidden=true;backToMenu()};
+  function campShop(){
+    $('campInfo').textContent='Kỷ lục '+meta.best+' đợt  ·  '+meta.embers+' tàn lửa';
+    $('campList').replaceChildren(...CAMP.map(u=>{
+      const row=document.createElement('button'),lv=meta.lv[u.id],cost=u.base*(lv+1);
+      row.disabled=lv>=u.max||meta.embers<cost;
+      row.innerHTML='<span><b>'+u.name+' · '+lv+'/'+u.max+'</b><small>'+u.text+' mỗi cấp</small></span><b>'+(lv>=u.max?'Tối đa':cost+' 🔥')+'</b>';
+      row.onclick=()=>{
+        if(run.phase!=='over'||meta.embers<cost||meta.lv[u.id]!==lv)return;
+        meta.embers-=cost;meta.lv[u.id]++;run.timer=15;save();campShop();
+      };
       return row;
     }));
-    $('draft').hidden = true;
-    $('camp').hidden = !live;
+  }
+  function fall(won=false) {
+    const cleared=won?run.wave:run.wave-1,earned=cleared*3+run.bosses*10+(won?20:0);
+    if(live){
+      meta.embers+=earned;meta.runs++;
+      meta.best=Math.max(meta.best,run.wave);
+      save();
+    }
+    run.phase='over';run.timer=15;
+    delete $('wipe').dataset.sure;$('wipe').textContent='Xóa tiến trình';
+    $('campTitle').textContent=(won?'Giữ thành thành công':'Thất thủ · Đợt '+run.wave)+'  +'+earned+' 🔥';
+    $('again').textContent='Ra trận lại';
+    $('draft').hidden=true;$('camp').hidden=!live;
+    $('battleTools').hidden=true;
+    if(live)campShop();
   }
 
   // ---------- combat ----------
@@ -281,31 +365,34 @@
 
   function step(dt) {
     time += dt; titleAge += dt;
-    listen(dt);
+    if(!paused&&selected<0)listen(dt);
+    if(live&&(paused||selected>=0))return;
     for (const p of fx) { p.life -= dt; if (p.vx !== undefined) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 26 * dt; } }
     fx = fx.filter(p => p.life > 0);
 
     if (run.phase === 'draft') {
-      run.timer -= dt;
+      if(live&&!auto){$('draftTime').textContent='Chọn 1';return;}
+      run.timer-=dt;
       $('draftTime').textContent = Math.max(1, Math.ceil(run.timer)) + 's';
       if (run.timer <= 0) take(run.choice);
       return;
     }
     if (run.phase === 'over') {
-      run.timer -= dt;
-      $('again').textContent = `Ra trận ngay · ${Math.max(1, Math.ceil(run.timer))}s`;
-      if (run.timer <= 0) newRun();
+      if(live&&(!auto || $('wipe').dataset.sure))return;
+      run.timer-=dt;
+      $('again').textContent='Ra trận lại · '+Math.max(1,Math.ceil(run.timer))+'s';
+      if(run.timer<=0)newRun();
       return;
     }
 
-    dt *= PACE; // combat only: the card and camp countdowns stay in real seconds
+    dt *= PACE * (mode==='siege'?1.15:1);
     run.think -= dt;
-    if (run.think <= 0) { run.think = .5; spend(); }
+    if(run.think<=0){run.think=.5;if(auto||!live)spend();}
     run.spawn -= dt * (.5 + .5 * motion.pace);
     if (motion.hit && run.spawn < .12) run.spawn = 0;
     if (run.spawn <= 0 && run.queue.length) {
       const type = run.queue.shift(), k = FOES[type];
-      const hp = waveHp(run.wave) * k.hp;
+      const hp = waveHp(run.wave) * k.hp * (type==='boss' && mode==='siege' ? 1.1+run.wave*.15 : 1);
       run.foes.push({ type, s: 0, hp, max: hp, slow: 0, drag: 0, flash: 0, x: PATH[0][0], y: PATH[0][1], wob: rand(0, TAU) });
       run.spawn = Math.max(.42, 1.1 - run.wave * .035);
     }
@@ -341,7 +428,8 @@
     if (run.hp <= 0) { run.hp = 0; fall(); return; }
     if (!run.queue.length && !run.foes.length) {
       run.gold += Math.round((18 + run.wave * 3) * (1 + run.mods.gold)) + Math.round(run.gold * run.mods.bank);
-      openDraft();
+      if(modes[mode].limit===run.wave)fall(true);
+      else openDraft();
     }
   }
 
@@ -350,7 +438,7 @@
   function area() {
     const cinema = document.body.classList.contains('cinema');
     const head = document.querySelector('header').getBoundingClientRect();
-    const top = cinema ? 8 : Math.max(8, head.bottom);
+    const top = cinema ? 8 : Math.max(8, head.bottom + (vh>650?36:0));
     const bottom = vh - 8;
     const h = Math.max(160, bottom - top);
     const w = Math.min(vw - 12, h * 1.7);
@@ -366,8 +454,7 @@
     }
     field = area();
     unit = Math.min(field.w, field.h) / 100;
-    $('draft').style.top = field.y + field.h * .26 + 'px';
-    Object.assign($('camp').style, { top: field.y + 'px', height: field.h + 'px' });
+    $('draft').style.maxHeight=Math.max(140,vh-24)+'px';
   }
   const X = x => field.x + x / 100 * field.w;
   const Y = y => field.y + (8 + y * .92) / 100 * field.h; // top strip is kept for the status line
@@ -396,89 +483,103 @@
     PATH.forEach(([x, y], i) => i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y)));
     ctx.stroke();
   }
-  function drawTower(t, i) {
-    const x = X(PADS[i][0]), y = Y(PADS[i][1]), r = unit * 3.6, k = TOWERS[t.type], hue = k.hue;
-    ctx.globalCompositeOperation = 'lighter';
-    light(hue, x, y, r * (4 + t.kick), r * (4 + t.kick), .18 + .3 * t.kick + .32 * [bass, mid, high][towerBand(t.type)]);
-    ctx.globalCompositeOperation = 'source-over';
-    circle(x, y, r * 1.12, '#122436');
-    ctx.strokeStyle = `hsl(${hue},70%,62%)`; ctx.lineWidth = 2; ctx.stroke();
-    ctx.save(); ctx.translate(x, y);
-    ctx.fillStyle = `hsl(${hue},75%,66%)`; ctx.strokeStyle = ctx.fillStyle;
-    if (t.type === 'archer') {
-      ctx.rotate(t.aim); ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(-r * .15, 0, r * .7, -1.2, 1.2); ctx.stroke();
-      ctx.fillRect(-r * .5, -1.2, r * 1.3, 2.4);
-    } else if (t.type === 'cannon') {
-      ctx.rotate(t.aim);
-      circle(0, 0, r * .55, ctx.fillStyle);
-      ctx.fillRect(0, -r * .26, r * (1.15 - .25 * t.kick), r * .52);
-    } else if (t.type === 'frost') {
-      ctx.rotate(time * .5); ctx.lineWidth = 2;
-      for (let a = 0; a < 3; a++) { ctx.rotate(TAU / 6); ctx.beginPath(); ctx.moveTo(-r * .72, 0); ctx.lineTo(r * .72, 0); ctx.stroke(); }
-    } else {
-      ctx.beginPath(); ctx.moveTo(r * .2, -r * .8); ctx.lineTo(-r * .45, r * .12); ctx.lineTo(0, r * .08);
-      ctx.lineTo(-r * .2, r * .8); ctx.lineTo(r * .45, -r * .14); ctx.lineTo(0, -r * .08); ctx.closePath(); ctx.fill();
+  const art = window.makeCitadelArt();
+  let landscape, terrainKey='';
+  function terrain(){
+    const key=[vw,vh,field.y,field.h,mode].join('/');
+    if(key===terrainKey)return;
+    terrainKey=key;
+    landscape=landscape||document.createElement('canvas');
+    landscape.width=canvas.width;landscape.height=canvas.height;
+    const c=landscape.getContext('2d');
+    c.scale(canvas.width/vw,canvas.height/vh);
+    let seed=245;
+    const random=()=> (seed=seed*16807%2147483647)/2147483647;
+    const bg=c.createRadialGradient(vw/2,vh*.42,0,vw/2,vh*.48,Math.max(vw,vh)*.71);
+    bg.addColorStop(0,mode==='siege'?'#734147':mode==='endless'?'#355678':'#387361');
+    bg.addColorStop(1,'#092534');
+    c.fillStyle=bg;c.fillRect(0,0,vw,vh);
+    for(let i=0;i<620;i++){
+      const x=random()*vw,y=random()*vh;
+      c.fillStyle=i%2?'#ffffff09':'#05233618';
+      c.beginPath();c.ellipse(x,y,random()*unit*4,unit*.95,0,0,TAU);c.fill();
     }
-    ctx.restore();
-    for (let l = 0; l < t.lv; l++) circle(x + (l - (t.lv - 1) / 2) * r * .42, y + r * 1.45, r * .14, '#ffd77a');
+    function trail(w,colour,offset=0){
+      c.lineWidth=w*unit;c.strokeStyle=colour;c.lineJoin=c.lineCap='round';c.beginPath();
+      PATH.forEach(([x,y],i)=>i?c.lineTo(X(x),Y(y)+offset):c.moveTo(X(x),Y(y)+offset));c.stroke();
+    }
+    trail(9.7,'#112e38',unit);trail(9,'#72523c');trail(7.8,'#be8c59');trail(6.7,'#deb276');
+    for(let i=0;i<480;i++){
+      const p=at(random()*LENGTH);
+      c.fillStyle=i%2?'#975a3744':'#ffe9af6b';
+      c.beginPath();c.ellipse(X(p.x)+(random()-.5)*unit*5,Y(p.y)+(random()-.5)*unit*5,unit*.62,unit*.26,random()*3,0,TAU);c.fill();
+    }
+    const trees=[];
+    for(let i=0;i<370;i++){
+      const x=random()*vw,y=random()*vh;
+      if(PADS.concat([[50,91]]).some(([a,b])=>Math.hypot(X(a)-x,Y(b)-y)<unit*10))continue;
+      if(SEG.some((_,j)=>{
+        const [a,b]=PATH[j],[d,e]=PATH[j+1];
+        return Math.hypot(x-clamp(x,Math.min(X(a),X(d)),Math.max(X(a),X(d))),y-clamp(y,Math.min(Y(b),Y(e)),Math.max(Y(b),Y(e))))<unit*8;
+      }))continue;
+      trees.push([x,y,unit*(4+random()*7),Math.floor(random()*3)]);
+    }
+    for(const [x,y,w,i] of trees.sort((a,b)=>a[1]-b[1]))c.drawImage(art['pine'+i],x-w/2,y-w*.67,w,w);
+    const shade=c.createLinearGradient(0,0,0,vh);
+    shade.addColorStop(0,'#051823ed');shade.addColorStop(.16,'#05182300');shade.addColorStop(.86,'#05182300');shade.addColorStop(1,'#051823aa');
+    c.fillStyle=shade;c.fillRect(0,0,vw,vh);
   }
-  function drawKeep() {
-    const x = X(KEEP.x), y = Y(KEEP.y), u = unit * 1.15;
-    ctx.globalCompositeOperation = 'lighter';
-    light(40, x, y, u * (26 + 16 * bass), u * (20 + 12 * bass), .25 + .45 * bass);
-    ctx.globalCompositeOperation = 'source-over';
-    const block = (dx, dy, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x + dx * u, y + dy * u, w * u, h * u); };
-    block(-6, -2.5, 12, 6.5, '#8d9db3');
-    block(-8.5, -5.5, 4, 9.5, '#a9b8cc'); block(4.5, -5.5, 4, 9.5, '#a9b8cc');
-    for (const dx of [-8.5, -6, 4.5, 7]) block(dx, -7, 1.5, 1.6, '#a9b8cc');
-    for (const dx of [-4, -1, 2]) block(dx, -4, 2, 1.6, '#8d9db3');
-    block(-1.8, .2, 3.6, 3.8, '#2a2030');
-    block(-.3, -10, .6, 6, '#d9c7a0');
-    ctx.fillStyle = '#ff8f6b';
-    ctx.beginPath(); ctx.moveTo(x + .3 * u, y - 10 * u);
-    ctx.lineTo(x + (5 + Math.sin(time * 4)) * u, y - 8.6 * u); ctx.lineTo(x + .3 * u, y - 7 * u); ctx.fill();
-    const f = run.hp / run.maxHp, w = u * 20;
-    ctx.fillStyle = '#26364c'; ctx.fillRect(x - w / 2, y + 5 * u, w, 4);
-    ctx.fillStyle = f > .35 ? '#76eccd' : '#ff6b6b'; ctx.fillRect(x - w / 2, y + 5 * u, w * f, 4);
+  function drawTower(t,i){
+    const x=X(PADS[i][0]),y=Y(PADS[i][1]),w=unit*(10.6+t.lv*.55);
+    const band=towerBand(t.type),v=[bass,mid,high][band];
+    ctx.globalCompositeOperation='lighter';
+    light(TOWERS[t.type].hue,x,y,w*2,w*2,.14+.4*v+.45*t.kick);
+    ctx.globalCompositeOperation='source-over';
+    ctx.drawImage(art[t.type],x-w/2,y-w*(.65+.045*t.kick),w,w);
+    if(t.lv>=3){
+      ctx.fillStyle=t.lv===5?'#ffcf53':'#c1f0fa';
+      for(const side of [-1,1]){
+        ctx.beginPath();ctx.moveTo(x+side*w*.38,y);
+        ctx.lineTo(x+side*w*.55,y-w*.28);ctx.lineTo(x+side*w*.38,y-w*.17);ctx.fill();
+      }
+    }
+    for(let n=0;n<t.lv;n++)circle(x+(n-(t.lv-1)/2)*unit*1.36,y+unit*4.45,unit*.55,'#ffdf79');
   }
-  function drawFoe(f) {
-    const k = FOES[f.type], x = X(f.x), r = unit * 2.1 * k.size;
-    const y = Y(f.y) + Math.sin(time * 7 + f.wob) * r * .12;
-    if (f.type === 'boss') { ctx.globalCompositeOperation = 'lighter'; light(8, x, y, r * 5, r * 5, .5 + .4 * bass); ctx.globalCompositeOperation = 'source-over'; }
-    circle(x, y, r, f.flash > .5 ? '#fff' : `hsl(${f.slow > 0 ? 200 : k.hue},${f.slow > 0 ? 60 : 68}%,58%)`);
-    circle(x - r * .34, y - r * .12, r * .17, '#101522'); circle(x + r * .34, y - r * .12, r * .17, '#101522');
-    if (f.type === 'boss') {
-      ctx.fillStyle = '#ffd77a'; ctx.beginPath();
-      ctx.moveTo(x - r * .6, y - r * .8); ctx.lineTo(x - r * .6, y - r * 1.5); ctx.lineTo(x - r * .2, y - r * 1.1); ctx.lineTo(x, y - r * 1.6);
-      ctx.lineTo(x + r * .2, y - r * 1.1); ctx.lineTo(x + r * .6, y - r * 1.5); ctx.lineTo(x + r * .6, y - r * .8); ctx.fill();
-    }
-    if (f.hp < f.max) {
-      ctx.fillStyle = '#0009'; ctx.fillRect(x - r, y + r + 2, r * 2, 3);
-      ctx.fillStyle = '#ff8f8f'; ctx.fillRect(x - r, y + r + 2, r * 2 * Math.max(0, f.hp / f.max), 3);
+  function drawKeep(){
+    const x=X(KEEP.x),y=Y(KEEP.y),w=unit*20;
+    light(35,x,y,w*1.6,w*1.6,.42+bass*.35);
+    ctx.drawImage(art.keep,x-w/2,y-w*.69,w,w);
+    ctx.fillStyle='#132238';ctx.fillRect(x-w*.42,y+unit*5,w*.84,5);
+    ctx.fillStyle='#8cfdac';ctx.fillRect(x-w*.42,y+unit*5,w*.84*run.hp/run.maxHp,5);
+  }
+  function drawFoe(f){
+    const k=FOES[f.type], x=X(f.x),r=unit*3.25*k.size;
+    const y=Y(f.y)+Math.sin(time*9+f.wob)*r*.14;
+    if(f.slow>0||f.flash>0||f.type==='boss')light(f.slow>0?195:k.hue,x,y,r*4,r*4,.5+f.flash*.5);
+    ctx.drawImage(art[f.type],x-r,y-r,r*2,r*2);
+    if(f.flash>.5)circle(x,y,r*.76,'#fff8');
+    if(f.hp<f.max||f.type==='boss'){
+      ctx.fillStyle='#160e21';ctx.fillRect(x-r,y-r-4,r*2,4);
+      ctx.fillStyle=f.slow>0?'#95eaff':'#ff7e67';ctx.fillRect(x-r,y-r-4,r*2*Math.max(0,f.hp/f.max),4);
     }
   }
-  function render() {
-    ctx.fillStyle = '#07101a'; ctx.fillRect(0, 0, vw, vh);
-    ctx.globalCompositeOperation = 'lighter';
-    light(170, X(20), Y(20), field.w * 1.2, field.h * .8, .08 + .2 * mid);
-    light(265, X(85), Y(75), field.w * 1.2, field.h * .9, .08 + .22 * bass);
-    ctx.fillStyle = '#d5eaff';
-    for (const s of stars) {
-      ctx.globalAlpha = clamp(.1 + .15 * Math.sin(time + s.p) + high * .6 * (s.p > 3.5), .02, .8);
-      ctx.fillRect(s.x * vw, s.y * vh, s.s, s.s);
-    }
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
-
-    road(unit * 8.2, '#1c3247'); road(unit * 6.4, '#101e2d');
+  function render(){
+    terrain();
+    ctx.drawImage(landscape,0,0,vw,vh);
+    ctx.globalCompositeOperation='lighter';
+    light(165,X(25),Y(25),field.w,field.h,.13*mid);
+    light(38,X(72),Y(65),field.w,field.h,.13*bass);
+    ctx.globalCompositeOperation='source-over';
     ctx.setLineDash([unit * 2, unit * 5]); ctx.lineDashOffset = -time * unit * 9;
-    road(2, `hsla(175,80%,70%,${.12 + .6 * mid})`);
+    road(unit*.48, 'rgba(255,247,188,'+(.22+.62*mid)+')');
     ctx.setLineDash([]);
     PADS.forEach(([x, y], i) => {
       if (run.towers[i]) return;
-      circle(X(x), Y(y), unit * 3, '#0f2030');
-      ctx.strokeStyle = '#2b4a63'; ctx.lineWidth = 1.5; ctx.stroke();
+      circle(X(x),Y(y)+unit*.65,unit*3.9,'#152d33');
+      circle(X(x),Y(y),unit*3.8,'#436265');
+      ctx.strokeStyle='#b2bda0';ctx.lineWidth=unit*.36;ctx.stroke();
+      ctx.fillStyle='#f6ebbf';ctx.fillRect(X(x)-unit*1.65,Y(y)-unit*.26,unit*3.3,unit*.52);
+      ctx.fillRect(X(x)-unit*.26,Y(y)-unit*1.65,unit*.52,unit*3.3);
     });
     run.towers.forEach((t, i) => t && drawTower(t, i));
     drawKeep();
@@ -508,12 +609,9 @@
     ctx.globalCompositeOperation = 'source-over';
 
     if (!live || document.body.classList.contains('cinema')) return;
-    ctx.textAlign = 'center'; ctx.font = '600 14px system-ui'; ctx.fillStyle = '#dce9f4';
-    const haste = energy > .55 ? '  ·  Cao trào' : '';
-    ctx.fillText(`Đợt ${run.wave}  ·  ♥ ${run.hp}/${run.maxHp}  ·  ◈ ${run.gold}${haste}`, field.x + field.w / 2, field.y + 14);
-    const owned = CARDS.filter(c => run.owned[c[0]] && c[0] !== 'mason');
-    ctx.font = '12px system-ui'; ctx.fillStyle = '#8fb0c8';
-    ctx.fillText(owned.map(c => c[2] + (run.owned[c[0]] > 1 ? run.owned[c[0]] : '')).join('  '), field.x + field.w / 2, field.y + 32);
+    ctx.textAlign='center';
+    const hud='Đợt '+run.wave+(modes[mode].limit?'/'+modes[mode].limit:'')+'    ♥ '+run.hp+'/'+run.maxHp+'    ◆ '+run.gold;
+    if($('statusBar').textContent!==hud)$('statusBar').textContent=hud;
     if (titleAge < 1.8 && run.phase === 'wave') {
       ctx.globalAlpha = clamp(Math.min(titleAge * 3, (1.8 - titleAge) * 2), 0, 1);
       ctx.font = '700 28px system-ui'; ctx.fillStyle = '#fff5e0';
@@ -527,15 +625,21 @@
     live = true;
     document.body.classList.add('chill');
     $('deck').hidden = false;
+    document.body.classList.add('compactBattle');
+    $('musicToggle').setAttribute('aria-expanded','false');
     $('welcomeOverlay').style.display = 'none';
     relayout();
     newRun();
   };
-  canvas.addEventListener('click', () => {
-    if (document.body.classList.contains('chill')) document.body.classList.toggle('cinema');
-    relayout();
+  canvas.addEventListener('click', e=>{
+    if(!live)return;
+    if(!document.body.classList.contains('cinema')&&run.phase==='wave'){
+      const rect=canvas.getBoundingClientRect();
+      const pad=PADS.findIndex(([x,y])=>Math.hypot(X(x)-e.clientX+rect.left,Y(y)-e.clientY+rect.top)<=Math.max(21,unit*6));
+      if(pad>=0){shop(pad);return;}
+    }
+    document.body.classList.toggle('cinema');relayout();
   });
-  $('welcomeOverlay').style.background = 'linear-gradient(transparent 25%,#060c18e6 75%)';
   $('again').onclick = () => { if (run.phase === 'over') newRun(); };
   $('wipe').onclick = e => {
     // Two taps: WebView dialogs are not reliable.

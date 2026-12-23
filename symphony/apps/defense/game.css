@@ -13,3 +13,44 @@
 #campList .new{outline:2px solid #ffb35c}
 #camp button{width:100%;margin-top:8px}#wipe{font-size:13px;background:transparent;color:#8fa6ba;min-height:36px}
 .cinema header{display:none}
+
+:root{--accent:#ffd582}
+#statusBar,.chill header strong,.cinema #battleTools{display:none}
+.chill #statusBar{display:block;color:#ffe5a3;white-space:pre;font-size:clamp(12px,3.4vw,18px);font-variant-numeric:tabular-nums}
+body>header{position:fixed;inset:0 0 auto;justify-content:space-between}
+body>header strong{margin:0}
+#battleTools,#modes{display:flex;justify-content:center;gap:4px;background:#091b25db;border:1px solid #afcfce40;padding:4px;border-radius:18px}
+#battleTools{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:3;white-space:nowrap}
+#battleTools button,#modes button,#pilot{font-weight:650;border-radius:13px;background:transparent;padding:8px 12px;font-size:14px;color:#e1ecdf;min-height:42px}
+#modes button{flex:1;white-space:nowrap;padding:6px}
+#modes [aria-pressed=true],#battleTools [aria-pressed=true]{background:#ffda88;color:#1d2831}
+#pilot{width:100%;margin:0 0 9px;background:#20403f;border:1px solid #8dd7bb54}
+#pilot::before{content:'○';color:#b6d6d4}
+#pilot[aria-pressed=true]::before{content:'✓';color:#8effc7}
+#welcomeOverlay .hero h1{color:#ffebbd;letter-spacing:-.05em;margin-bottom:16px}
+#welcomeOverlay #rules{min-height:2.6em;font-size:15px;color:#dfebe9}
+#camp,.veil{position:fixed;inset:0;z-index:12;display:flex;align-items:safe center;justify-content:center;padding:12px;background:#05121bc4;overflow:auto}
+#camp .box,.veil>div,#draft{padding:18px;border-radius:24px;border:1px solid #ffdf924f;background:#102931f7;box-shadow:0 16px 45px #04121abc}
+.veil>div{width:min(420px,100%);margin:auto}
+.veil p{margin:14px 0 22px;color:#c3d9da}
+.shophead{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+#buildList button,#campList button{width:100%;justify-content:space-between;text-align:left;margin-top:6px;background:#204149;padding:9px 12px}
+#buildList button>span,#campList button>span{flex:1}
+#buildList small,#campList small{display:block;font-size:13px;font-weight:500}
+#buildList button>b,#campList button>b{color:#ffdb8b;font-size:14px}
+#buildList button:disabled,#campList button:disabled{opacity:.55}
+#buildList canvas{position:static;width:48px;height:48px}
+#draft{z-index:9;top:50%;transform:translate(-50%,-50%);overflow:auto}
+#cards button{background:#17303f}
+#cards button.pick{background:#305347;box-shadow:none}
+#cards button.pick::after{content:'Gợi ý'}
+#camp button,#buildList button{font-size:15px}
+#camp #wipe{font-size:12px}
+.chill #deck{background:#0b2029d6}
+@media(max-width:420px){#modes button,#battleTools button{font-size:13px;padding:6px}#draft{padding:10px}#cards{gap:4px}#cards button{padding:7px 4px;font-size:12px}}
+@media(max-height:650px){#battleTools{top:auto;bottom:8px;left:6px;transform:none;flex-direction:column}#battleTools button{min-height:38px;padding:4px 6px;font-size:12px}.chill #deck{width:calc(100% - 104px);left:auto;right:8px}#welcomeOverlay .hero h1{font-size:34px}}
+
+.compactBattle #deck{display:none!important}
+#musicToggle[aria-expanded=true]{color:#ffdc8e}
+@media(max-width:370px){#battleTools button{padding:5px;font-size:12px;min-width:42px}}
+@media(max-height:650px){#battleTools{opacity:.88}}
