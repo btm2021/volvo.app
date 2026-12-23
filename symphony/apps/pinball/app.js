@@ -1,16 +1,16 @@
 beatFeel.app({
   title:'Bàn Bi Nảy · Fjord',
-  css:['game.css?v=5'],
+  css:['game.css?v=5','apps/pinball/cabinet.css?v=1'],
   html:`
 <canvas id="gameCanvas"></canvas>
-<header><a href="../" aria-label="Kho ứng dụng">‹</a><strong>Bàn Bi Nảy</strong><button id="expand" aria-label="Toàn màn hình">⛶</button></header>
+<header><a href="../" aria-label="Kho ứng dụng">‹</a><strong>Bàn Bi Nảy</strong><div id="readout"><b id="points">0</b><span id="runInfo"></span></div><button id="expand" aria-label="Toàn màn hình">⛶</button></header>
 <section id="welcomeOverlay"><div class="hero">
-<div class="eyebrow">Fjord &nbsp; / &nbsp; Beat Feel</div>
-<h1>Bàn Bi<span>Nảy</span></h1>
-<p>Nghe playlist SoundCloud, máy tự bắn bi và gạt cần, đèn và nấm nảy theo nhạc. Chạm vào màn chơi để ẩn hoặc hiện điều khiển.</p>
-<button id="startChill" class="primary">▶ &nbsp; Nghe nhạc &amp; xem AI</button>
+<div class="eyebrow"><i></i> FJORD &nbsp; / &nbsp; PINBALL</div>
+<h1>Sóng</h1>
+<p>Bi tự phóng và nảy theo nhạc. Chạm vào bàn để ẩn hoặc hiện điều khiển.</p>
+<button id="startChill" class="primary"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M6 3v18l15-9z"/></svg>Phát nhạc &amp; chơi</button>
 <small>Chỉ chơi khi xe đã đỗ.</small></div></section>
 <section id="deck" hidden></section>
 `,
-  scripts:['../music/ui.js?v=4','../music/rhythm.js?v=8','../music/android-output.js?v=4','../deck.js?v=2','beat-motion.js?v=1','apps/pinball/game.js?v=3','../music/player.js?v=9']
+  scripts:['../music/ui.js?v=4','../music/rhythm.js?v=8','../music/android-output.js?v=4','../deck.js?v=2','beat-motion.js?v=1','apps/pinball/game.js?v=4','../music/player.js?v=9']
 });

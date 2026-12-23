@@ -50,7 +50,7 @@
 
   // ---------- state ----------
   let vw = 0, vh = 0, dpr = 1, unit = 1, top = 120, sized = false;
-  let koi = [], food = [], ripples = [], drops = [], petals = [], pads = [], texts = [];
+  let koi = [], food = [], ripples = [], drops = [], petals = [], pads = [];
   let time = 0, frameNo = 0, beats = 0, lastBeat = -9, beatGlow = 0, bloom = .2;
   let bass = 0, mid = 0, high = 0, level = 0, slow = 0, mood = { bass: .3, mid: .3, high: .3 };
   let theme = 0, themeTime = 0, themeFade = 0, sinceSound = 9, dragon = null, dragonWait = 25, dragons = 0, tag = null;
@@ -289,7 +289,6 @@
     for (let i = 0; i < 3; i++) ripple(x, y, 1.1 + i * .3, i * .16);
     for (let i = 0; i < n && drops.length < 90; i++) drops.push({ x, y, vx: rand(-110, 110) * unit, vy: rand(-110, 110) * unit, life: rand(.3, .75) });
   }
-  function say(text, x, y, colour, size = 20, life = 1.1) { if (texts.length < 12) texts.push({ text, x, y, colour, size, life, t: 0 }); }
   function scatter(x, y, n) {
     for (let i = 0; i < n && food.length < 26; i++) food.push({ x: x + rand(-34, 34) * unit, y: y + rand(-34, 34) * unit, t: 0, gone: false });
     ripple(x, y, .8);
@@ -308,6 +307,7 @@
     for (const [key, v] of [['bass', bass], ['mid', mid], ['high', high]]) mood[key] += (v - mood[key]) * Math.min(1, dt * .08);
     sinceSound = level > .06 || s.beat ? 0 : sinceSound + dt;
     analyse(s, dt);
+    colourWater(dt);
     beatGlow = Math.max(0, beatGlow - dt * 3);
     bloom = clamp(bloom + dt * (sinceSound < 1 ? .006 + level * .016 : -.004), .15, 1);
     if (s.beat) onBeat();
@@ -363,12 +363,12 @@
     if (bass > .55 && beats % 4 === 0) ripple(rand(.15, .85) * vw, rand(.25, .8) * vh, 1.4);
     nibble();
   }
+  const SOUND_NAMES = { bass: 'bass dày', mid: 'giai điệu', high: 'tiếng thanh cao', quiet: 'đoạn lắng' };
   const sound = () => {
     if (sinceSound > 3 || level < .3) return 'quiet';
     const b = mood.bass, m = mood.mid * 1.05, h = mood.high * 1.25;
     return b >= m && b >= h ? 'bass' : h >= m ? 'high' : 'mid';
   };
-  const SOUND_NAMES = { bass: 'bass dày', mid: 'giai điệu', high: 'tiếng thanh cao', quiet: 'đoạn lắng' };
   function choose() {
     const s = sound(), weights = VARIETIES.map(v => v.weight * (v.likes === s ? (v.rare ? 2.2 : 4) : v.rare ? .25 : 1) * (book[v.id] ? 1 : 1.6));
     let roll = Math.random() * weights.reduce((a, b) => a + b, 0);
@@ -393,7 +393,6 @@
     const f = rod.fish, d = dock();
     Object.assign(rod, { state: 'fight', t: 0, dip: 1, tension: .4, progress: 0, strain: 0, reach: Math.hypot(rod.x - d.x, rod.y - d.y), angle: Math.atan2(rod.y - d.y, rod.x - d.x), reeling: true, limit: Math.random() < .16 ? 1.1 : .78 });
     splash(f.x, f.y, 18);
-    say('Cắn câu!', rod.x, rod.y - 40 * unit, '#ffe08a', 26);
   }
   function land() {
     const f = rod.fish, cm = Math.round(f.len / unit * .42 + rand(-4, 6));
@@ -442,12 +441,12 @@
       f.a = turnTo(f.a, heading, 6 * dt); f.phase += dt * 14; f.amp = 1.3; trail(f);
       rod.x = f.x; rod.y = f.y;
       if (Math.random() < dt * 5) ripple(f.x, f.y, .9);
-      if (rod.strain > 1.1) { lost++; say('Sổng mất rồi!', f.x, f.y, '#ffb1a1', 24, 1.8); splash(f.x, f.y, 10); release(f); rod = { state: 'idle', t: -.8 }; }
+      if (rod.strain > 1.1) { lost++; splash(f.x, f.y, 10); release(f); rod = { state: 'idle', t: -.8 }; }
       else if (rod.progress >= 1) land();
     } else if (rod.state === 'show') {
       const f = rod.fish;
       f.phase += dt * 4;
-      if (rod.t > 3.6) { release(f); splash(f.x, f.y, 10); rod = { state: 'idle', t: 0 }; }
+      if (rod.t > .75) { release(f); splash(f.x, f.y, 10); rod = { state: 'idle', t: 0 }; }
     }
   }
 
@@ -457,7 +456,6 @@
     dragon = { t: 0, side: Math.random() < .5 ? 1 : -1, trail: [] };
     dragonWait = 100; dragons++;
     record('rong');
-    say('Cá chép hoá rồng!', vw / 2, Math.max(top + 110, vh * .24), '#ffe08a', 32, 3.4);
   }
   function dragonAt(t) {
     // Leaps out of the water at the bottom, then coils up and across the pond.
@@ -572,8 +570,6 @@
     ripples = ripples.filter(r => r.t < 1);
     for (const d of drops) { d.x += d.vx * dt; d.y += d.vy * dt; d.vx *= 1 - dt * 2; d.vy *= 1 - dt * 2; d.life -= dt; }
     drops = drops.filter(d => d.life > 0);
-    for (const t of texts) t.t += dt;
-    texts = texts.filter(t => t.t < t.life);
     for (const p of petals) {
       p.x += (p.vx + Math.sin(time * .7 + p.p) * 6) * dt; p.y += (p.vy + bass * 8) * dt; p.a += p.spin * dt;
       if (p.y > vh + 20 || p.x > vw + 20 || p.x < -20) { p.x = rand(0, vw); p.y = -12; }
@@ -612,18 +608,38 @@
     water.draw(glowSprite, heart, { glow: MIDDLE.rgb, alpha: Math.min(1, strength) * .5 });
   }
   // Everything below the surface, then the surface itself.
+  // Tint only the pond bed, before fish, shadows and floating plants.
+  // Smooth the spectral mix separately from the faster beat ripples.
+  const tint = { rgb: [.05,.2,.17], opacity: 0 };
+  function colourWater(dt) {
+    const lo = LOW.n ** 2, md = MIDDLE.n ** 2, hi = TREBLE.n ** 2;
+    const sum = lo + md + hi;
+    const mix = 1 - Math.exp(-dt * 4.5);
+    if (sum > .001) {
+      const colour = [
+        (.52*lo + .015*md + .21*hi) / sum,
+        (.13*lo + .48*md + .23*hi) / sum,
+        (.055*lo + .36*md + .72*hi) / sum
+      ];
+      for (let i=0; i<3; i++) tint.rgb[i] += (colour[i] - tint.rgb[i]) * mix;
+    }
+    const strength = Math.min(.48, Math.sqrt(sum) * .43 + kick * .09);
+    tint.opacity += (strength - tint.opacity) * (1 - Math.exp(-dt * (strength > tint.opacity ? 8 : 3)));
+  }
   function drawWater() {
     const t = THEMES[theme];
     if (!water) {
       const g = waterCanvas.getContext('2d');
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.drawImage(floor(theme), 0, 0, vw, vh);
+      g.fillStyle = 'rgba(' + tint.rgb.map(v => Math.round(255*v)).join(',') + ',' + tint.opacity + ')';
+      g.fillRect(0,0,vw,vh);
       for (const k of swimmers()) { g.save(); g.translate(k.x, k.y); g.rotate(k.a); g.drawImage(skin(k), -k.len * (1.06 / 1), -k.len * art.HALF, k.len * (art.S1 - art.S0), k.len * art.HALF * 2); g.restore(); }
       return;
     }
     const full = new Float32Array([0, 0, 0, 0, vw, 0, 1, 0, 0, vh, 0, 1, vw, vh, 1, 1]);
     water.begin();
-    water.draw(floor(theme), full, { kind: 'image' });
-    if (themeFade > 0) water.draw(floor((theme + THEMES.length - 1) % THEMES.length), full, { kind: 'image', alpha: themeFade });
+    water.draw(floor(theme), full, { water:tint.rgb, haze:tint.opacity, kind: 'image' });
+    if (themeFade > 0) water.draw(floor((theme + THEMES.length - 1) % THEMES.length), full, { water:tint.rgb, haze:tint.opacity, kind: 'image', alpha: themeFade });
     const list = swimmers().sort((a, b) => a.depth - b.depth);
     for (const k of list) drawShadow(k);
     for (const k of list) if (!k.leap) drawHalo(k);
@@ -634,7 +650,7 @@
     for (const k of list) if (k.leap) drawFish(k, { haze: 0 }, 1 + Math.sin(Math.PI * clamp(k.leap, 0, 1)) * .3);
   }
   function swimmers() {
-    const list = rod.fish && rod.state !== 'show' ? [...koi, rod.fish] : [...koi];
+    const list = rod.fish ? [...koi, rod.fish] : [...koi];
     return list;
   }
   const shownPads = () => pads;
@@ -704,33 +720,7 @@
       ctx.fillStyle = '#fff9'; ctx.beginPath(); ctx.arc(fx - r * .25, by - r * .45, r * .2, 0, TAU); ctx.fill();
     }
   }
-  function drawFishingHud() {
-    const s = rod.state, y = top + 14;
-    const text = s === 'idle' || s === 'cast' ? 'Thả cần' : s === 'wait' ? 'Chờ cá' : s === 'bite' ? 'Cá đang rỉa mồi' : s === 'fight' ? (rod.reeling ? 'Đang thu dây' : 'Nhả dây!') : 'Được cá!';
-    const w = Math.min(320, vw - 32), x = (vw - w) / 2, fight = s === 'fight';
-    panel(x, y, w, fight ? 92 : 54, 18, '#04161dbb', '#ffffff1f');
-    label(text, vw / 2, y + 19, 17, '#fff', 700);
-    label(`Nhạc đang gọi cá: ${SOUND_NAMES[sound()]}`, vw / 2, y + 40, 12.5, '#a9d3ca', 500);
-    if (fight) {
-      const bx = x + 84, bw = w - 102;
-      for (const [i, value, colour, name] of [[0, rod.tension, rod.tension > .8 ? '#ff7b63' : '#ffd166', 'Căng dây'], [1, rod.progress, '#7ee8c7', 'Kéo vào']]) {
-        const by = y + 56 + i * 17;
-        panel(bx, by, bw, 8, 4, '#ffffff1c');
-        if (value > .02) panel(bx, by, bw * value, 8, 4, colour);
-        label(name, bx - 8, by + 4, 11.5, '#dbeef0', 600, 'right');
-      }
-    }
-    if (s === 'show') {
-      const cy = vh * .48, grow = clamp(rod.t * 3, 0, 1), cw = Math.min(360, vw - 30), h = 210;
-      ctx.globalAlpha = grow * clamp((3.6 - rod.t) * 3, 0, 1);
-      panel(vw / 2 - cw / 2, cy - h / 2, cw, h, 26, '#05202aee', rod.fish.v.rare ? '#ffd166' : '#7ee8c766');
-      portrait(ctx, rod.fish, vw / 2, cy - 30, cw * .82);
-      label(`${rod.fish.v.name} · ${rod.cm} cm`, vw / 2, cy + 50, 24, '#fff', 800);
-      label(rod.fresh ? '★ Giống mới trong sổ cá' : rod.best ? 'Kỷ lục mới!' : rod.fish.v.note, vw / 2, cy + 80, 14, rod.fresh || rod.best ? '#ffe08a' : '#bcd8dd', 600);
-      ctx.globalAlpha = 1;
-    }
-  }
-  // The fish's own skin, laid flat and facing right, for the catch card and the book.
+  // The fish's own skin, laid flat and facing right, for the collection.
   function portrait(g, k, cx, cy, width, ghost) {
     const ppl = width / (art.S1 - art.S0), h = ppl * art.HALF * 2, fin = finOf(k), L = ppl;
     const flat = art.sheet(512, 256), f = flat.getContext('2d'), scale = 512 / width;
@@ -788,12 +778,7 @@
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     if (dragon) drawDragon();
-    if (document.body.classList.contains('chill')) drawFishingHud();
     if (tag) { const k = tag.koi; label(`${k.v.name} · ${Math.round(k.len / unit * .4)} cm`, clamp(k.x, 90, vw - 90), Math.max(top + 20, k.y - 34 * unit), 17, '#ffe08a'); }
-    for (const x of texts) {
-      const a = clamp((x.life - x.t) * 3, 0, 1), size = x.size * (1 + .25 * Math.max(0, 1 - x.t * 6));
-      ctx.globalAlpha = a; label(x.text, clamp(x.x, 100, vw - 100), x.y - x.t * 26, size, x.colour, 800); ctx.globalAlpha = 1;
-    }
   }
 
   // ---------- controls ----------

@@ -14,5 +14,5 @@ beatFeel.app({
 <small>Chỉ chơi khi xe đã đỗ.</small></div></section>
 <section id="deck" hidden></section>
 `,
-  scripts:['../music/ui.js?v=4','../music/rhythm.js?v=8','../music/android-output.js?v=4','../deck.js?v=2','apps/koi/art.js?v=3','apps/koi/water.js?v=3','apps/koi/game.js?v=4','../music/player.js?v=10']
+  scripts:['../music/ui.js?v=4','../music/rhythm.js?v=8','../music/android-output.js?v=4','../deck.js?v=2','apps/koi/art.js?v=3','apps/koi/water.js?v=3','apps/koi/game.js?v=5','../music/player.js?v=10']
 });

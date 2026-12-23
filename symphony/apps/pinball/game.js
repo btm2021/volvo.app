@@ -4,13 +4,21 @@
   const $ = id => document.getElementById(id);
   const canvas = $('gameCanvas'), ctx = canvas.getContext('2d');
 
-  $('welcomeOverlay').style.background = 'linear-gradient(transparent 25%,#060c18e6 75%)';
+
 
   window.startChillMode = () => {
     document.body.classList.add('chill');
     $('deck').hidden = false;
     $('welcomeOverlay').style.display = 'none';
-    bannerT = 2.5;
+    bannerT = 0;
+    // Leave the lower flippers visible once playback begins. A tap restores controls.
+    let idle = setTimeout(() => {
+      if (!$('sheet').open && !document.querySelector('aside:not([hidden])')) {
+        document.body.classList.add('cinema');
+        relayout();
+      }
+    }, 5500);
+    document.addEventListener('pointerdown', () => clearTimeout(idle), { once:true });
     relayout();
   };
   canvas.addEventListener('click', () => {
@@ -28,7 +36,7 @@
 
   // Each layout: bumpers [x,y,r,band], target banks (each a list of segments), rails, posts.
   const TABLES = [
-    { name: 'Trăng Khuyết', hues: [190, 265, 325],
+    { name: 'Trăng Khuyết', hues: [12, 168, 42],
       bumpers: [[128, 172, 25, 0], [244, 172, 25, 1], [186, 240, 25, 2]],
       banks: [[[20, 292, 23, 318], [23, 324, 26, 350], [26, 356, 29, 382]], [[352, 292, 349, 318], [349, 324, 346, 350], [346, 356, 343, 382]]],
       rails: [], posts: [[186, 345, 6], [96, 415, 6], [276, 415, 6]],
@@ -109,7 +117,7 @@
   function area() {
     const cinema = document.body.classList.contains('cinema');
     const head = document.querySelector('header').getBoundingClientRect();
-    const wide = vw > vh * 1.2;
+    const wide = vw > vh * 1.2 && !document.body.classList.contains('chill');
     // In landscape the header only fills the corners, so the table may use the full height.
     const top = cinema || wide ? 6 : Math.max(8, head.bottom);
     const bottom = vh - 8;
@@ -126,8 +134,8 @@
     }
     const a = area();
     measured = [vw, vh, Math.round(a.top), Math.round(a.h), Math.round(a.sideTop)].join();
-    // On wide enough screens keep room for a readable panel on each side.
-    const s = Math.max(.1, Math.min(a.h / H, (vw - (vw >= 700 ? 236 : 12)) / W));
+    // Fit the cabinet first. Side instruments use only leftover space.
+    const s = Math.max(.1, Math.min(a.h / H, (vw - 14) / W));
     view = { x: (vw - W * s) / 2, y: a.top + (a.h - H * s) / 2, s };
     const gap = Math.min(16, view.x * .08), pw = Math.min(280, view.x - gap * 2);
     const py = Math.max(a.sideTop, view.y), ph = a.bottom - py - 4;
@@ -470,6 +478,98 @@
     c.lineTo(390, 700);
   }
   // Table art that never changes within a round, drawn once per size and layout.
+// Cabinet print. Generated once per layout, in the same coordinates as the rails.
+function coast(c, variant) {
+  const [sky, dusk, sun, sea] = [
+    ['#07273a','#147883','#ff6847','#075164'],
+    ['#351f38','#bb5641','#ffce72','#392744'],
+    ['#101c40','#276982','#69edc6','#123d5e'],
+    ['#301934','#9c3860','#ffa94d','#51254b']
+  ][variant];
+  let seed = 93 + variant;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const ink = '#071c2a', ivory = '#fff1c8';
+  c.save();
+  outline(c); c.closePath(); c.clip();
+  const bg = c.createLinearGradient(0,0,0,700);
+  for (const [p,v] of [[0,ink],[.32,sky],[.56,dusk],[.7,sea],[1,ink]]) bg.addColorStop(p,v);
+  c.fillStyle=bg; c.fillRect(0,0,400,700);
+  c.translate(MID,359);
+  for(let i=0;i<36;i++){
+    c.rotate(Math.PI/18); c.fillStyle='#fff1cc0b';
+    c.beginPath(); c.moveTo(0,0); c.lineTo(-16,-420); c.lineTo(16,-420); c.fill();
+  }
+  c.translate(-MID,-359);
+  c.fillStyle=ivory;
+  for(let i=0;i<100;i++) disc(c,random()*390,random()*310,.2+random()*.85);
+  c.strokeStyle='#ffedba85'; c.lineWidth=.8;
+  for(const r of [88,93,109])ring(c,MID,359,r);
+  c.fillStyle=sun; disc(c,MID,359,82);
+  c.save(); c.clip();
+  c.fillStyle=sky;
+  for(let i=0;i<11;i++) c.fillRect(96,353+i*7,180,1+i*.34);
+  c.restore();
+  // Paper-cut mountain ridges and lit faces.
+  for(let row=0;row<3;row++){
+    const base=370+row*27;
+    let x=-10,y=base-58;
+    for(let i=0;i<10;i++){
+      const nx=x+46,ny=base-random()*39-Math.abs(nx-MID)*.24;
+      c.fillStyle=[sea,sky,ink][row];
+      c.beginPath(); c.moveTo(x,y);c.lineTo(nx,ny);c.lineTo(nx,470);c.lineTo(x,470);c.fill();
+      c.fillStyle='#fff2c337';
+      c.beginPath();c.moveTo(x,y);c.lineTo(nx,ny);c.lineTo(x+13,y+12);c.fill();
+      x=nx;y=ny;
+    }
+  }
+  // Breakers curl around the centre. Fine contours are printed into the layer.
+  for(const side of [1,-1]){
+    c.save(); if(side<0){c.translate(MID*2,26);c.scale(-1,1)}
+    for(let i=0;i<14;i++){
+      c.save();c.translate(0,i*7);
+      c.beginPath();c.moveTo(0,295);c.bezierCurveTo(36,413,94,357,114,410);
+      c.bezierCurveTo(78,386,70,471,214,451);c.lineTo(214,490);c.lineTo(0,490);c.closePath();
+      c.fillStyle=i%3===0?sea:ink;c.fill();
+      c.strokeStyle=i===0?ivory:i%4===0?'#62c3be':'#318592';c.lineWidth=i===0?3:1;c.stroke();
+      c.restore();
+    }
+    c.fillStyle=ivory;
+    for(let i=0;i<22;i++)disc(c,83+random()*49,375+random()*28,random()*2);
+    c.restore();
+  }
+  const shade=c.createLinearGradient(0,418,0,595);
+  shade.addColorStop(0,'#06162300');shade.addColorStop(1,ink);
+  c.fillStyle=shade;c.fillRect(0,418,400,290);
+  c.strokeStyle='#ffefbd44';c.lineWidth=1;
+  for(let i=-5;i<=5;i++)line(c,MID+i*14,515,MID+i*45,700);
+  for(let y=528;y<700;y+=(y-500)*.28)line(c,12,y,362,y);
+  c.fillStyle=ivory;c.font='italic 900 22px system-ui';c.textAlign='center';
+  c.fillText('SÓNG',MID,557);
+  c.font='700 8px system-ui';c.fillStyle=sun;c.fillText('P I N B A L L    /    0'+(variant+1),MID,572);
+  for(let i=0;i<4000;i++){
+    c.fillStyle=i%2?'#fff2ce13':'#00152921';c.fillRect(random()*400,random()*700,1.2,1.2);
+  }
+  c.restore();
+}
+function enamel(c,x,y,r,hue,level,hit){
+  c.save(); c.translate(x,y);
+  c.fillStyle='#04111fcc';disc(c,0,4,r+3);
+  c.fillStyle='#e9d8ad';disc(c,0,0,r+1);
+  c.fillStyle='#122634';disc(c,0,0,r-1);
+  c.fillStyle='hsl('+hue+',83%,'+(48+15*level+20*hit)+'%)';disc(c,0,0,r*.81);
+  c.fillStyle='#071e2d';disc(c,0,0,r*.56);
+  c.strokeStyle='#fff2cf';c.lineWidth=1.4;
+  for(let i=0;i<12;i++){c.rotate(Math.PI/6);line(c,0,-r*.65,0,-r*.76)}
+  c.rotate(Math.PI/4);c.fillStyle='#fff0ca';
+  const s=r*(.42+.13*level);c.fillRect(-s/2,-s/2,s,s);
+  c.restore();
+}
+function steel(c,x,y,r){
+  const g=c.createLinearGradient(x,y-r,x,y+r);
+  for(const [p,v] of [[0,'#fff'],[.32,'#c5ecff'],[.49,'#537291'],[.51,'#071325'],[.83,'#6f9db7'],[1,'#fff8cb']])g.addColorStop(p,v);
+  c.fillStyle=g;disc(c,x,y,r);c.strokeStyle='#fff';c.lineWidth=1;ring(c,x,y,r);
+  c.fillStyle='#fff';disc(c,x-r*.32,y-r*.46,r*.23);
+}
   function paintLayer() {
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5), k = view.s * dpr;
     const key = tableNo + ':' + k.toFixed(3);
@@ -480,42 +580,8 @@
     const c = layer.getContext('2d');
     c.setTransform(k, 0, 0, k, 0, 0);
     const [h0, h1, h2] = table.hues;
-    outline(c); c.closePath();
-    const bg = c.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, `hsl(${h1},45%,12%)`); bg.addColorStop(.55, '#0a1426'); bg.addColorStop(1, `hsl(${h0},45%,9%)`);
-    c.fillStyle = bg; c.fill();
-    c.save(); c.clip();
-    c.lineWidth = 1;
-    // An original motif per table behind the play field.
-    c.strokeStyle = `hsla(${h0},70%,65%,.13)`; c.fillStyle = `hsla(${h1},80%,65%,.08)`;
-    if (tableNo === 0) {
-      c.beginPath(); c.arc(MID, 300, 130, .6, 5.1); c.quadraticCurveTo(MID - 60, 300, MID + 108, 372); c.fill(); c.stroke();
-      for (let r = 160; r < 330; r += 34) ring(c, MID, 300, r);
-    } else if (tableNo === 1) {
-      for (let i = 0; i < 12; i++) {
-        const a = i / 12 * Math.PI * 2;
-        c.beginPath(); c.moveTo(MID, 212); c.arc(MID, 212, 430, a, a + .2); c.closePath(); c.fill();
-      }
-      for (let r = 80; r < 200; r += 36) ring(c, MID, 212, r);
-    } else if (tableNo === 2) {
-      c.lineWidth = 9;
-      for (let i = 0; i < 9; i++) {
-        c.strokeStyle = `hsla(${table.hues[i % 3]},80%,62%,.09)`;
-        c.beginPath();
-        for (let x = 0; x <= W; x += 16) c.lineTo(x, 70 + i * 52 + Math.sin(x * .017 + i * .9) * 34);
-        c.stroke();
-      }
-    } else {
-      for (let row = 0; row < 16; row++) for (let col = 0; col < 9; col++) {
-        const x = col * 48 + (row % 2) * 24, y = row * 42;
-        c.beginPath();
-        for (let i = 0; i < 6; i++) c.lineTo(x + 26 * Math.sin(i * 1.047), y + 26 * Math.cos(i * 1.047));
-        c.closePath(); c.stroke();
-      }
-    }
-    c.restore();
+    coast(c,tableNo);
     c.lineCap = c.lineJoin = 'round';
-    // Shooter lane and apron.
     c.fillStyle = '#050b17'; c.fillRect(363, 218, 26, 482);
     c.fillStyle = '#6f8aa5';
     for (let y = 300; y < 640; y += 60) { c.beginPath(); c.moveTo(376, y); c.lineTo(382, y + 10); c.lineTo(370, y + 10); c.fill(); }
@@ -525,7 +591,7 @@
     }
     // Walls: a soft halo and a bright core.
     const walls = [...BASE, ...table.rails.map(p => seg(...p, { r: 3.5 }))];
-    for (const [width, color] of [[9, `hsla(${h0},90%,60%,.18)`], [3.5, `hsl(${h0},55%,66%)`]]) {
+    for (const [width,color] of [[10,'#03111e'],[7,'#77929b'],[4,'#f4e6c7'],[1.5,'#adc6c8']]) {
       c.strokeStyle = color; c.lineWidth = width;
       outline(c); c.stroke();
       for (const s of walls.slice(30)) line(c, s.x1, s.y1, s.x2, s.y2);
@@ -607,9 +673,7 @@
       ctx.globalCompositeOperation = 'lighter';
       light(ctx, hue, k.x, k.y, k.r * (3.4 + v * 2), k.r * (3.4 + v * 2), .18 + v * .55 + k.hit * .45);
       ctx.globalCompositeOperation = 'source-over';
-      ctx.fillStyle = `hsl(${hue},55%,${18 + v * 22 + k.hit * 28}%)`; disc(ctx, k.x, k.y, r);
-      ctx.strokeStyle = `hsl(${hue},90%,${62 + k.hit * 30}%)`; ctx.lineWidth = 3; ring(ctx, k.x, k.y, r - 1.5);
-      ctx.fillStyle = `hsl(${hue},95%,${60 + v * 25 + k.hit * 15}%)`; disc(ctx, k.x, k.y, r * (.28 + v * .28));
+      enamel(ctx,k.x,k.y,r,hue,v,k.hit);
     }
     if (kick > 0) {
       ctx.lineWidth = 2;
@@ -632,7 +696,9 @@
       ctx.arc(f.x, f.y, 8, t, t + Math.PI);
       ctx.arc(ex, ey, 4.5, t + Math.PI, t);
       ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#0b2b33'; disc(ctx, f.x, f.y, 3);
+      ctx.lineWidth=2;ctx.strokeStyle='#ffe8ba';ctx.stroke();
+      ctx.lineWidth=4;ctx.strokeStyle='#f35332';line(ctx,f.x,f.y,ex,ey);
+      steel(ctx,f.x,f.y,4.6);
     }
     // Plunger.
     ctx.fillStyle = '#b9cbdc';
@@ -651,8 +717,7 @@
     for (const p of parts) light(ctx, p.hue, p.x, p.y, 4 + p.life * 14, 4 + p.life * 14, p.life * 1.8);
     ctx.globalCompositeOperation = 'source-over';
     for (const b of balls) {
-      ctx.fillStyle = '#c3d8ea'; disc(ctx, b.x, b.y, R);
-      ctx.fillStyle = '#fff'; disc(ctx, b.x - 2.5, b.y - 2.8, R * .45);
+      steel(ctx,b.x,b.y,R);
     }
     ctx.textAlign = 'center'; ctx.font = '800 15px system-ui';
     for (const t of texts) {
@@ -663,80 +728,38 @@
     ctx.globalAlpha = 1;
   }
 
-  function card(x, y, w, h) {
-    const r = Math.min(14, w / 6);
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
-    ctx.fillStyle = '#0d182acc'; ctx.fill();
-    ctx.strokeStyle = '#ffffff17'; ctx.lineWidth = 1; ctx.stroke();
-  }
+
   function words(text, x, y, size, color, max, weight = 600) {
     ctx.fillStyle = color; ctx.font = `${weight} ${size}px system-ui`;
     ctx.fillText(text, x, y, max);
   }
+  const result = $('points'), info = $('runInfo');
   function drawPanels() {
-    if (!panels) return;
-    const { w, y, h, left, right } = panels;
-    const u = clamp(Math.min(w / 150, h / 470), .6, 1.35), pad = w * .08, inner = w - pad * 2;
-    const label = Math.max(9, 12 * u), big = Math.max(14, 30 * u);
-    ctx.textAlign = 'center';
-    // Left: score, then the state of the run.
-    const cx = left + w / 2, rows = [
-      ['ĐIỂM', fmt(shown), '#ff9866', big],
-      ['CAO NHẤT', fmt(Math.max(best, score)), '#dce8f4', big * .62],
-      ['HỆ SỐ', '×' + mult, '#ffe08a', big * .85],
-      ['BI DỰ TRỮ', null, '#91f6e3', big * .7],
-      ['BÀN', table.name, '#cfe0f2', big * .55]
-    ];
-    const rowH = Math.min(h / rows.length, 100 * u);
-    rows.forEach(([name, value, color, size], i) => {
-      const top = y + i * rowH;
-      card(left, top + 3, w, rowH - 6);
-      words(name, cx, top + rowH * .34, label, '#8ba6c0', inner, 700);
-      if (value === null) {
-        const d = Math.min(inner / 5, 20 * u);
-        for (let k = 0; k < 4; k++) {
-          ctx.fillStyle = k < reserve ? color : '#24344c';
-          disc(ctx, cx + (k - 1.5) * d, top + rowH * .66, d * .33);
+    const points=fmt(shown), detail=table.name+'   ·   ×'+mult+'   ·   '+reserve+' bi';
+    if(result.textContent!==points)result.textContent=points;
+    if(info.textContent!==detail)info.textContent=detail;
+    if(!panels || panels.w<94)return;
+    const {w,left,right,y,h}=panels;
+    ctx.save();ctx.textAlign='center';
+    const u=Math.min(1.25,w/166,h/380);
+    for(const [x,title,num] of [[left,'KỶ LỤC',fmt(Math.max(best,score))],[right,'ĐÚNG NHỊP',fmt(count.beatShots)]]){
+      const cx=x+w/2,cy=y+h*.42;
+      words(title,cx,cy-28*u,14*u,'#9fbac1',w,700);
+      words(num,cx,cy+13*u,34*u,'#fff0ce',w,800);
+      for(let j=0;j<3;j++){
+        const value=[bass,mid,high][j];
+        for(let i=0;i<11;i++){
+          ctx.fillStyle=i<value*11?'hsl('+table.hues[j]+',84%,64%)':'#ffffff18';
+          ctx.fillRect(cx+(i-5.5)*9*u,cy+(42+12*j)*u,7*u,6*u);
         }
-      } else words(value, cx, top + rowH * .72, size, color, inner, 800);
-    });
-    // Right: the music, as three meters, a volume trace and the multiball charge.
-    const meterH = h * .56;
-    card(right, y + 3, w, meterH);
-    const bw = inner / 3, segH = (meterH - 40 * u - 16) / 14;
-    [['TRẦM', bass], ['TRUNG', mid], ['CAO', high]].forEach(([name, v], j) => {
-      const x = right + pad + j * bw, hue = table.hues[j];
-      for (let i = 0; i < 14; i++) {
-        const on = i < v * 14;
-        ctx.fillStyle = on ? `hsl(${hue},85%,${52 + i * 2}%)` : '#1b2940';
-        ctx.fillRect(x + bw * .14, y + 12 + (13 - i) * segH, bw * .72, Math.max(1, segH - 3));
       }
-      words(name, x + bw / 2, y + meterH - 10 * u, Math.min(label * .9, bw * .27), '#9db6ce', bw - 5, 700);
-    });
-    const ty = y + meterH + 9, th = h * .23;
-    card(right, ty, w, th);
-    const step = inner / history.length;
-    for (let i = 0; i < history.length; i++) {
-      const v = Math.max(.025, history[i]), bar = v * th * .72;
-      ctx.fillStyle = `hsl(${table.hues[0]},75%,${42 + v * 35}%)`;
-      ctx.fillRect(right + pad + i * step, ty + th / 2 - bar / 2, Math.max(1, step - 1), bar);
     }
-    const my = ty + th + 6, mh = y + h - my;
-    card(right, my, w, mh);
-    const live = balls.length > 1;
-    words(live ? 'ĐA BI!' : 'ĐA BI', right + w / 2, my + mh * .45, label * (live ? 1.3 : 1), live ? '#ffd0f0' : '#8ba6c0', inner, 800);
-    ctx.fillStyle = '#1b2940'; ctx.fillRect(right + pad, my + mh * .66, inner, 6 * u);
-    ctx.fillStyle = `hsl(${table.hues[2]},85%,65%)`;
-    ctx.fillRect(right + pad, my + mh * .66, inner * (live ? 1 : multiCool ? 0 : clamp(loudT / 1.2, 0, 1)), 6 * u);
+    ctx.restore();
   }
 
   function render() {
     paintLayer();
-    ctx.fillStyle = '#060b16'; ctx.fillRect(0, 0, vw, vh);
+    ctx.fillStyle = '#041622'; ctx.fillRect(0, 0, vw, vh);
     ctx.globalCompositeOperation = 'lighter';
     light(ctx, table.hues[0], vw * .2, vh * .75, vw * 1.1, vh * .9, .06 + .3 * bass);
     light(ctx, table.hues[1], vw * (.8 + .15 * Math.sin(time * .13)), vh * .28, vw, vh * .8, .06 + .26 * mid);
@@ -747,7 +770,7 @@
     ctx.translate(x, y); ctx.scale(s, s);
     drawTable();
     const playing = document.body.classList.contains('chill');
-    if (playing && (overT || bannerT)) {
+    if (playing && overT) {
       const a = overT ? Math.min(1, (3.5 - overT) * 3) : Math.min(1, bannerT);
       ctx.globalAlpha = a; ctx.textAlign = 'center';
       ctx.fillStyle = '#07101fe6'; ctx.fillRect(14, 420, 344, 76);
