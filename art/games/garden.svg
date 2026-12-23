@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+<title>Vườn Nhịp</title>
+<defs><linearGradient id="enamel" x2=".72" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#537465"/><stop offset="1" stop-color="#1c4138"/></linearGradient></defs>
+<rect width="128" height="128" rx="22" fill="url(#enamel)"/>
+<path d="M22 106V48a42 42 0 0 1 84 0v58M19 106h90" fill="none" stroke="#b6bb87" stroke-width="1.5" opacity=".65"/>
+<circle cx="90" cy="35" r="12" fill="#e9c58a"/>
+<path d="M62 108Q66 76 67 53" fill="none" stroke="#d8ca90" stroke-width="4" stroke-linecap="round"/>
+<path d="M63 94Q40 96 28 71q24 4 35 23" fill="#94ac7d"/><path d="M65 82q4-29 31-41-7 29-31 41" fill="#c0bf89"/>
+<path d="M67 63Q41 61 38 27q12 4 19 13 2-13 12-23 8 10 9 20l15-12Q92 54 72 62Z" fill="#a14649"/>
+<path d="M67 64Q42 58 37 28q16 6 25 23z" fill="#ec806c"/>
+<path d="M66 63Q63 42 92 25q-1 29-20 37Z" fill="#ffb08d"/>
+<path d="M69 59q7-16 17-25M43 39q7 9 14 16" fill="none" stroke="#ce725f" stroke-width="1.4"/>
+<path d="M42 110h43" stroke="#ebd39e" stroke-width="2.5" stroke-linecap="round"/>
+</svg>

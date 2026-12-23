@@ -18,5 +18,5 @@ beatFeel.app({
 </header>
 <section id="deck" aria-label="Trình phát nhạc"></section>
 `,
-  scripts:['../music/ui.js?v=4','../music/rhythm.js?v=9','../music/android-output.js?v=6','../deck.js?v=2','apps/prism/visual.js?v=7','../music/player.js?v=11']
+  scripts:['../music/ui.js?v=4','../music/rhythm.js?v=9','../music/android-output.js?v=6','../deck.js?v=2','music-motion-engine.js?v=1','apps/prism/wire.js?v=1','apps/prism/visual.js?v=motion8','../music/player.js?v=11']
 });

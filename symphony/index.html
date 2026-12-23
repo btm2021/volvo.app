@@ -27,7 +27,7 @@
       }).filter(Boolean);
     }
     // Pinball has its own live cabinet presentation.
-    if(["symphony","bricks","defense","race","city","aquarium","koi","snake","blocks","prism"].includes(id)){
+    if(["symphony","bricks","defense","race","city","aquarium","koi","snake","blocks","garden","constellation","rain","prism"].includes(id)){
       const cover=id==='aquarium'?(matchMedia('(max-aspect-ratio: 4/5)').matches?'apps/aquarium/assets/ravine-tall.webp':'apps/aquarium/assets/ravine.webp'):'../art/games/'+id+'-cover.svg';
       const link=document.createElement('link');
       link.rel='preload';link.as='image';link.href=cover;document.head.append(link);
@@ -42,7 +42,7 @@
     document.write(css.map(href=>'<link rel="stylesheet" href="'+href+'">').join('')+
       '<body>'+html+scripts.map(script).join(''));
   }};
-  const revision='motion-3-'+(nativeMusic?'shared-1-':'')+(query.get('v')||'3');
+  const revision='motion-4-'+(nativeMusic?'shared-1-':'')+(query.get('v')||'3');
   document.write(script('apps/'+id+'/app.js?v='+encodeURIComponent(id==='aquarium'?'ravine-2-'+revision:id==='snake'?'silk-1-'+revision:revision)));
 })();
 </script>

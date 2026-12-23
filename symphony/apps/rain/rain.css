@@ -1,0 +1,23 @@
+:root{--accent:#aadbd5}body{background:#122133}
+#rainWorld{position:fixed;inset:0 0 calc(var(--dock,0px) + max(10px,env(safe-area-inset-bottom))) 0;overflow:hidden;isolation:isolate;background:linear-gradient(#303751 0 48%,#24374c 56%,#101b2d)}
+.cinema #rainWorld{bottom:0}
+#rainStreet,#rainWorld #gameCanvas,#rainZones{position:absolute;inset:0;width:100%;height:100%}
+#rainStreet{object-fit:cover;object-position:center;pointer-events:none;user-select:none}
+#rainZones{pointer-events:none;z-index:1}
+#rainZones button{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;touch-action:manipulation;background:transparent;border:0;border-radius:50%;padding:0;min-height:44px;min-width:48px;align-items:end;user-select:none;color:var(--pool)}
+#rainZones button:focus-visible{outline:2px solid var(--pool);outline-offset:2px}
+#rainZones button:active{transform:translate(-50%,-50%)}
+#rainZones button span{display:block;font:650 clamp(10px,1.65vh,14px)/1.35 system-ui;letter-spacing:.14em;text-transform:uppercase;padding:2px 7px;border-radius:8px;text-shadow:0 1px 4px #030e1a;background:#12203370}
+#rainCard{display:flex;align-items:center;gap:.65em;color:#d0ddd9;text-align:right;font:540 13px/1.23 system-ui;letter-spacing:.015em}
+#rainCount{color:#fff1cf;font:700 20px/1 system-ui;font-variant-numeric:tabular-nums}
+#rainMode{border:1px solid #c1dfdd51;border-radius:18px;background:#112338bf;color:#d7e5e0;font-size:13px;padding:5px 12px;white-space:nowrap}
+#rainMode[aria-pressed=true]{color:#f7dfb4;border-color:#f7dfb478}
+#rainRestore{display:none;position:absolute;right:12px;top:max(12px,env(safe-area-inset-top));z-index:2;background:#1023359c;color:#d8e5dd;font-size:19px}
+.cinema #rainRestore{display:grid;place-items:center}
+#rainWorld + header{background:linear-gradient(#142238e8,#14223800)}
+.rainCover{--game-cover:url('../../../art/games/rain-cover.svg')}
+#welcomeOverlay.rainCover{background:linear-gradient(transparent,#101b2c 76%),url('../../../art/games/rain-cover.svg') center/cover}
+#welcomeOverlay.rainCover h1 span{color:#b7ded7}
+#welcomeOverlay.rainCover small{color:#c1cecf}
+@media(max-width:510px){#rainWorld+header{gap:6px;padding-inline:8px}#rainWorld+header strong{font-size:17px}#rainHint{max-width:84px}#rainCount{font-size:15px}#rainMode{padding-inline:8px;min-width:55px}#rainCard{gap:4px}}
+@media(prefers-reduced-motion:reduce){#rainZones button:active{transform:translate(-50%,-50%)}}

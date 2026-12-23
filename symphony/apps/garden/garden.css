@@ -1,0 +1,23 @@
+:root{--accent:#eee1a7;--ink:#20382e;--deep:#142b26}
+body{background:var(--deep)}#gameCanvas{touch-action:manipulation}
+.garden-head{position:fixed;inset:0 0 auto;z-index:7;background:linear-gradient(#112d29db,transparent)}
+.garden-head strong{font:600 21px/1 Georgia,serif;color:#f7ecd1}.garden-head button,.garden-head a{color:#f7edda;background:#183d37eb}.garden-head #gardenMusic{font-size:14px}
+body .garden-intro#welcomeOverlay{background:linear-gradient(180deg,transparent 21%,#142e28a6 49%,#142e28 77%),var(--game-cover) center top/auto max(61%,350px) no-repeat #142e28!important}
+.garden-intro .overline,#gardenFolio .overline{color:#e6c686;font:700 10px/1.5 system-ui,sans-serif;letter-spacing:.16em}
+.garden-intro .overline i{display:inline-block;vertical-align:middle;width:23px;height:1px;margin-right:5px;background:#e6c686}
+.garden-intro#welcomeOverlay h1{font:normal clamp(45px,9vw,82px)/1.04 Georgia,'Times New Roman',serif;letter-spacing:-.055em;color:#fff0cc}
+.garden-intro#welcomeOverlay .hero p{color:#ecdcc2;line-height:1.5;max-width:40ch}
+.garden-intro#welcomeOverlay #startChill{background:#f0da9c;color:#233a2c;border-radius:6px;justify-content:space-between;padding-inline:17px}
+.garden-intro small{color:#b9cdc1}
+#gardenFolio{position:fixed;z-index:2;left:clamp(14px,4vw,56px);top:clamp(66px,10vh,95px);display:grid;gap:2px;pointer-events:none;color:#f7eacd;text-shadow:0 1px 5px #172d28}
+#gardenFolio>b{font:normal clamp(25px,4.6vw,40px)/1.02 Georgia,serif;letter-spacing:-.035em}#gardenFolio>small{font-size:11px;font-weight:620;color:#e9e4cf}
+#gardenControls{position:fixed;z-index:2;bottom:max(8px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(94%,600px);padding:3px 9px 9px;background:#142e28f8;border:1px solid #6e8d715f;border-radius:13px;color:#f5e8c9;box-shadow:0 3px 14px #11271d58}
+.garden-line{display:flex;align-items:center;justify-content:space-between;gap:7px;min-height:32px}.garden-line p{font-size:12px;line-height:1.3;font-weight:600;margin:0 3px}
+#gardenAuto{flex:none;min-height:40px;padding:5px 8px;background:none;color:#d9dac1;font-size:12px}#gardenAuto[aria-pressed=true]{color:#f4d184;text-decoration:underline;text-underline-offset:4px}
+.seed-beds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.seed-beds button{position:relative;overflow:hidden;display:block;min-height:47px;border-radius:6px;background:#2b4a3d;border:1px solid #71876a7d;color:#f8efdb;text-align:left;padding:4px 9px 8px;--petal:#f89d84}
+.seed-beds button:nth-child(2){--petal:#f1d68f}.seed-beds button:nth-child(3){--petal:#ccb9ed}.seed-beds small,.seed-beds b{display:block}.seed-beds small{font:700 9px/1.1 system-ui,sans-serif;letter-spacing:.10em;color:var(--petal)}.seed-beds b{margin-top:2px;font-size:15px;line-height:1.2}
+.seed-beds span{position:absolute;left:0;bottom:0;height:3px;width:100%;background:var(--petal);transform:scaleX(0);transform-origin:left}
+.seed-beds [aria-pressed=true]{border-color:var(--petal)}.seed-beds [data-ripe=true]{background:#f0dfb1;color:#26382a}.seed-beds [data-ripe=true] small{color:#415642}
+.garden-player #gardenControls,.cinema #gardenControls,.cinema #gardenFolio{display:none}body:not(.garden-player) #deck{display:none!important}
+@media(min-aspect-ratio:9/10){body .garden-intro#welcomeOverlay{background:linear-gradient(90deg,#142e28 10%,#142e28f2 36%,#142e2800 74%),var(--game-cover) right center/auto 112% no-repeat #142e28!important}}
+@media(max-height:500px){#gardenFolio{top:52px}#gardenFolio>b{font-size:21px}.garden-intro#welcomeOverlay h1{font-size:32px}.garden-intro#welcomeOverlay .hero p{margin:5px 0;font-size:13px}.garden-intro#welcomeOverlay .hero{padding-top:55px}#gardenControls{bottom:3px;padding-bottom:5px}.garden-line{min-height:27px}#gardenAuto{min-height:30px}.seed-beds button{min-height:40px}.garden-intro#welcomeOverlay #startChill{min-height:40px}}
