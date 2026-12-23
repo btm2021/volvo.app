@@ -1,177 +1,101 @@
-// A four-beat call and an identical four-beat answer. Score and cue use the same
-// shared clock. Frequency bands colour the stage; they do not identify instruments.
+// Thủy đình. The puppets have their own silent choreography. Actual sound adds
+// strikes immediately; it is never required to start or to keep the scene moving.
 (() => {
   'use strict';
-  const $=id=>document.getElementById(id), motion=FjordMusicMotion.create(), clock=FjordRhythm.create({practiceBpm:92});
-  const pads=[...document.querySelectorAll('.drPad')], strip=$('drPhrase'),canvas=$('drCrest'),ctx=canvas.getContext('2d');
-  const muteMotion=window.matchMedia('(prefers-reduced-motion: reduce)'), native=!!window.beatFeel?.nativeMusic;
-  const instrument=['Tùng','Cắc','Tách'],sign=['●','◎','〃'],key='fjord.echo-drums.v1.',N=5;
-  // Each digit is one half beat: 1=skin, 2=rim, 3=claves, .=rest. These calls
-  // are composed for the game, not transcriptions of or isolated drums in the song.
-  const patterns=[
-    ['Trống mở đình','1...2.1.'],['Hai bờ','1.2...3.'],['Nối nhịp','1.2.3.2.'],
-    ['Gọi qua sông','1..23.1.'],['Chân cầu','2.1.3..2'],['Dập đôi','11..2.3.'],
-    ['Bước qua ngưỡng','1..32.1.'],['Đôi phách tre','3.23..1.'],['Tiếng dội','1.21.3.2'],
-    ['Nước lên','1..23.23'],['Trẩy hội','12.31.2.'],['Dấu chân chim','3.21.23.']
-  ];
-  const rslots=Array.from({length:8},(_,i)=>{const el=document.createElement('span');el.className='drSlot';el.dataset.count=i%2?'+':String(1+i/2);strip.append(el);return el});
-  const text=(el,s)=>{if(el.textContent!==s)el.textContent=s};
-  let started=false,auto=true,practice=false,done=false,deckOpen=false,raf=0,last=0,nextPaint=0,frame,playingEpoch=-1;
-  let phrase=null,round=0,total=0,delayUntil=0,lastStrike=-Infinity,lastTap=-Infinity,played=[],memo='';
-  const strikes=new Float32Array(3),levels=new Int16Array(6).fill(-1),spectrum=muteMotion.matches?.36:1;
-  let activeSlot=-1,sourceLabel='',nextSync=0,cw=1,ch=1,scale=1,cueAudio=null,cueOn=false;
-  const books={auto:null,hand:null};
-  const best=()=>{try{return Math.max(0,Number(localStorage.getItem(key+(practice?'practice':'music')))||0)}catch{return 0}};
-  function saveBest(){if(!auto&&total>best())try{localStorage.setItem(key+(practice?'practice':'music'),String(total))}catch{}}
-  function labelSource(s){if(s!==sourceLabel){sourceLabel=s;text($('drSource'),s)}}
-  function tell(s){if(s!==memo){memo=s;text($('drHint'),s)}}
-  function scores(){text($('drUnit'),auto?'tiếng đáp':'điểm');text($('drPoints'),String(total+(phrase?(auto?phrase.hits:phrase.points):0)));text($('drRound'),`${Math.min(round+1,N)}/${N}`)}
-  function clearSlots(){activeSlot=-1;for(const el of rslots){el.className='drSlot';el.dataset.note='';el.textContent='·';el.removeAttribute('aria-label')}}
-  function setSlot(n){if(n===activeSlot)return;if(activeSlot>=0)rslots[activeSlot].classList.remove('active');if(n>=0)rslots[n].classList.add('active');activeSlot=n}
-  function discard(){phrase=null;playingEpoch=-1;nextSync=0;clearSlots();scores()}
-  function setup(p){practice=p;clock.setPractice(p);clock.reset();books.auto=books.hand=null;round=total=0;done=false;delayUntil=0;lastStrike=-Infinity;lastTap=-Infinity;played=[];discard();
-    $('drAgain').hidden=true;$('drCue').hidden=native||!practice;if(!practice)cueOn=false;
-    $('drCue').setAttribute('aria-pressed',String(cueOn));text($('drCue'),cueOn?'Âm gõ: bật':'Âm gõ: tắt');
-    text($('drMode'),p?'Chơi theo nhạc':'Luyện không nhạc');labelSource(p?'Luyện · nhịp riêng 92 BPM':'Nhạc · đang bắt phách');
-    text($('drTitle'),'Sửa soạn');text($('drPhase'),'CHỜ VÀO CÂU');text($('drCount'),'');tell(p?(auto?'Dàn trống tự đối đáp theo phách luyện.':'Nhìn ba mặt gõ. Đến lượt đáp, chạm đúng mặt đang đến nhịp.'):'Chọn một bài có nhịp rõ trong Nhạc, hoặc chọn Luyện không nhạc.');}
-  function pilot(want){
-    if(want===auto)return;
-    // Stash only completed phrases. Switching hands replays the call from the
-    // next true grid cue, never handing over a half-finished machine score.
-    if(started)books[auto?'auto':'hand']={round,total,done,played:played.slice()};
-    auto=want;$('drAuto').setAttribute('aria-pressed',String(auto));$('drHand').setAttribute('aria-pressed',String(!auto));
-    if(!started)return;
-    const book=books[auto?'auto':'hand'];round=book?.round??0;total=book?.total??0;done=book?.done??false;played=book?.played.slice()||[];
-    discard();delayUntil=0;strikes.fill(0);lastStrike=lastTap=-Infinity;
-    $('drAgain').hidden=!done||auto;
-    if(done&&!auto){text($('drTitle'),'Hạ màn');text($('drPhase'),'KẾT VỞ');text($('drCount'),'5 / 5 câu');tell('Vở chơi tay: '+total+' điểm · kỷ lục '+best()+'.')}
-    else{text($('drPhase'),'CHỜ VÀO CÂU');text($('drCount'),'');tell(auto?'Dàn đối sẽ gõ đáp.':'Bạn gõ đáp sau bốn phách gọi.')}
+  const $=id=>document.getElementById(id),view=$('drTheatre'),cv=$('drWater'),c=cv.getContext('2d',{alpha:false}),bg=document.createElement('canvas');
+  if(!c)return;
+  const art=window.DrumWoodcut,motion=window.FjordMusicMotion.create(),reduce=matchMedia('(prefers-reduced-motion: reduce)');
+  const {oval,line}=art,TAU=Math.PI*2,clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+  const paint=['#ffbe73','#83ded0','#ffdd93'],shade=['#c85543','#48a396','#e4ad5e'];
+  const cast=[0,1,2].map(i=>({i,x:0,y:0,s:1,face:i===2?-1:1,hand:i%2,last:[-3,-4],power:[.4,.4],press:0,accent:0,edge:-3,turn:0}));
+  // Uneven rests and changes of player are stage directions, not a metronome.
+  const acts=[['Mở hội',[[0,.67],[1,.46],[0,.91],[2,.56],[1,.43],[2,.71],[0,1.4]]],
+    ['Gọi qua bến',[[1,.51],[1,.27],[2,.83],[2,.42],[0,.63],[1,.35],[0,1.28]]],
+    ['Chim chuyền cành',[[2,.32],[1,.49],[2,.35],[0,.8],[1,.27],[2,.49],[1,.71],[0,1.1]]],
+    ['Hai bờ đối đáp',[[0,.65],[2,.37],[2,.35],[0,.85],[1,.36],[1,.33],[2,.56],[0,1.32]]],
+    ['Khép vòng sen',[[2,.61],[1,.72],[0,.86],[2,.35],[1,.44],[0,.93],[0,1.65]]]];
+  const ripples=Array.from({length:14},()=>({age:10})),flights=Array.from({length:6},()=>({age:2,dur:1})),sparks=Array.from({length:36},()=>({life:0}));
+  let rp=0,fl=0,sp=0,act=0,step=0,next=.33,time=0,last=0,nextPaint=0,raf=0,W=1,H=1,dpr=1,open=false,quiet=false;
+  let sceneX=0,sceneY=0,brass=1;const sin=Array.from({length:40},(_,i)=>Math.sin((i+.5)*TAU/40)),cos=Array.from({length:40},(_,i)=>Math.cos((i+.5)*TAU/40));
+  document.body.classList.add('chill','drShow');
+  function pose(i){const a=cast[i];return {x:a.x+a.s*a.face*(i===0?25:i===1?20:22),y:a.y-a.s*(i===0?52:i===1?52:58)}}
+  function fit(){const w=Math.round(view.clientWidth),h=Math.round(view.clientHeight);if(!w||!h)return;
+    const d=Math.max(.55,Math.min(1.5,devicePixelRatio||1,Math.sqrt(850000/(w*h))));if(W===w&&H===h&&d===dpr&&cv.width>1)return;W=w;H=h;dpr=d;cv.width=Math.round(w*d);cv.height=Math.round(h*d);
+    const tall=w/h<.88,mid=w/h<1.24;const hero=Math.min(w*(tall?.68:mid?.48:.40)/164,h*(tall?.45:.65)/174),small=Math.min(hero*.81,w*(tall?.34:.29)/138,h*.43/165);
+    Object.assign(cast[0],{x:w*(tall?.49:.52),y:h*(tall?.784:.86),s:hero});Object.assign(cast[1],{x:w*(tall?.24:.22),y:h*(tall?.50:.64),s:small});Object.assign(cast[2],{x:w*(tall?.76:.80),y:h*(tall?.54:.67),s:small*1.05});
+    sceneX=w*(tall?.60:.59);sceneY=h*(tall?.26:.27);brass=Math.min(w*.27,h*.19);
+    const cache=Math.min(1.1,d);bg.width=Math.round(w*cache);bg.height=Math.round(h*cache);art.landscape(bg,w,h,sceneX,sceneY);
   }
-  $('drAuto').onclick=()=>pilot(true);$('drHand').onclick=()=>pilot(false);
-  function voice(i,level=1){
-    // Optional, finite practice cues only. The native car page never opens an
-    // AudioContext, requests audio focus, starts another player or uses a mic.
-    if(native||!practice||!cueOn||!cueAudio||cueAudio.state!=='running')return;
-    const t=cueAudio.currentTime,osc=cueAudio.createOscillator(),env=cueAudio.createGain();
-    const dur=[.17,.075,.105][i],a=[146,610,1235][i],b=[66,320,810][i];
-    osc.type=i===0?'sine':'triangle';osc.frequency.setValueAtTime(a,t);osc.frequency.exponentialRampToValueAtTime(b,t+dur*.65);
-    env.gain.setValueAtTime(.0001,t);env.gain.exponentialRampToValueAtTime(Math.max(.002,[.13,.064,.047][i]*level),t+.004);
-    env.gain.exponentialRampToValueAtTime(.0001,t+dur);osc.connect(env);env.connect(cueAudio.destination);osc.start(t);osc.stop(t+dur+.01);
-    osc.onended=()=>{osc.disconnect();env.disconnect()};
+  function wave(i,force,source){const a=cast[i],p=ripples[rp++%ripples.length];Object.assign(p,{i,x:a.x,y:a.y+2*a.s,age:0,power:force,s:a.s,source});}
+  function scatter(i,n,strength){const a=cast[i],p=pose(i);for(let j=0;j<n;j++){const s=sparks[sp++%sparks.length],dir=(j+.6)/(n+.2)*Math.PI+.17*Math.sin((sp+4)*2.4),v=a.s*(28+(j%3)*15+30*strength);
+    Object.assign(s,{i,x:p.x,y:p.y-3*a.s,vx:Math.cos(dir)*v,vy:-Math.sin(dir)*v-12*a.s,life:.38+.09*(j%3),age:0,s:a.s*(.5+strength*.5)});}}
+  function bird(from,to,quality){if(from===to)return;const f=flights[fl++%flights.length];Object.assign(f,{from,to,age:0,dur:.72+.16*((fl+to)%3),quality});}
+  function hit(i,power,source){const a=cast[i];if(source!=='music'&&time-a.edge<.105)return; // do not hide an actual attack with a weaker choreographed tap
+    a.hand^=1;a.last[a.hand]=time;a.power[a.hand]=power;a.press=Math.max(a.press,power);a.turn+=(i===2?.68:.29)*power;
+    if(source==='music'){a.edge=time;a.accent=Math.max(a.accent,power);if(i===0){wave(0,power,1);scatter(0,4,power)}else if(i===1){if(time-a.last[1-a.hand]>.20)bird(1,(fl%2?0:2),power);scatter(1,3,power)}else scatter(2,6,power)}
+    else if(source==='touch'){wave(i,.57,0);scatter(i,3,.7)}else if(i===0)wave(i,.31,0);
   }
-  $('drCue').onclick=async()=>{if(native||!practice)return;if(!cueOn){try{const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)throw Error();if(!cueAudio)cueAudio=new Audio();await cueAudio.resume();if(!practice||document.hidden)return;cueOn=cueAudio.state==='running'}catch{cueOn=false;tell('Không mở được âm gõ. Tín hiệu trên mặt trống vẫn hoạt động.')}}else cueOn=false;
-    text($('drCue'),cueOn?'Âm gõ: bật':'Âm gõ: tắt');$('drCue').setAttribute('aria-pressed',String(cueOn));if(cueOn)voice(0,.55)};
-  function mark(i,k,echoSound){strikes[i]=Math.max(k,strikes[i]);if(echoSound)voice(i,k)}
-  function pick(m){if(played[round]!=null)return played[round];const lift=m.bass>m.mid&&m.bass>m.high?0:m.mid>=m.high?1:2;
-    const pool=round===0?[0]:round===1?[1,2,2]:round===2?[3,4,5]:round===3?[6,7,8]:[9,10,11];
-    return played[round]=pool[(lift+round)%pool.length];
+  function direct(dt,m){time+=dt;const old=acts[act][1];if(time>=next){const [i,delay]=old[step],dest=old[(step+1)%old.length][0];
+    hit(i,.44+(step===0?.10:0),'stage');if(step%3===1&&i!==dest)bird(i,dest,.38);
+    next=time+delay*(quiet?1.12:1);if(++step===old.length){step=0;act=(act+1)%acts.length;$('drAct').textContent=acts[act][0]}}
+    if(m.active){if(m.beat)hit(0,.66+.34*m.beatStrength,'music');if(m.midAttack>.095)hit(1,.49+.51*m.midAttack,'music');if(m.highAttack>.09)hit(2,.46+.54*m.highAttack,'music')}
+    for(const a of cast){a.press*=Math.exp(-dt*8.6);a.accent*=Math.exp(-dt*(a.i===2?7.6:5.2))}for(const p of ripples)p.age+=dt;for(const f of flights)f.age+=dt;
+    for(const s of sparks)if(s.life>0&&s.age<s.life){s.age+=dt;s.x+=s.vx*dt;s.y+=s.vy*dt;s.vy+=67*s.s*dt}
   }
-  function arm(st,m){const ready=clock.upcoming(5,Math.min(670,Math.max(330,st.periodMs*1.05)));if(!ready.length)return;
-    const pi=pick(m),[name,pattern]=patterns[pi],first=ready[0];
-    const notes=[],mins=new Map();for(let q=0;q<8;q++){
-      const lane=Number(pattern[q])-1,on=lane>=0&&lane<3;const el=rslots[q];el.className='drSlot';el.dataset.note=on?String(lane):'';
-      el.textContent=on?sign[lane]:'·';el.setAttribute('aria-label',String(q/2+1)+' : '+(on?instrument[lane]:'nghỉ'));
-      if(on)notes.push({q,lane,call:null,reply:null,shown:false,result:null});
-    }
-    phrase={first:first.index,epoch:st.epoch,mins,notes,points:0,hits:0,phase:'',signUntil:-Infinity,signLane:0};playingEpoch=st.epoch;nextSync=0;
-    text($('drTitle'),name);text($('drPhase'),'SẮP GỌI');text($('drCount'),'4 phách gọi · 4 phách đáp');tell((auto?'Câu đối: ':'Ghi nhớ thứ tự: ')+notes.map(n=>instrument[n.lane]).join(' · ')+'.');
+  function foil(m){const f=quiet?.5:1,B=m.bass*f,M=m.mid*f,T=m.high*f;
+    const K=m.detail?.bands;if(K){c.lineWidth=Math.max(.75,brass*.012);c.strokeStyle='rgba(255,222,155,'+(.23+.41*m.energy)+')';c.beginPath();for(let i=0;i<40;i++){const inner=1.078*brass,out=(1.10+K[i]*.25*f)*brass,x=cos[i],y=sin[i];c.moveTo(sceneX+inner*x,sceneY+inner*y);c.lineTo(sceneX+out*x,sceneY+out*y)}c.stroke();}
+    else if(m.active){for(let i=0;i<3;i++){const v=i===0?B:i===1?M:T;c.strokeStyle=paint[i];c.globalAlpha=.18+.42*v;c.lineWidth=1+1.5*v;c.beginPath();const a=-2.85+i*TAU/3;c.arc(sceneX,sceneY,brass*(1.08+.055*v),a,a+1.36+.33*v);c.stroke()}c.globalAlpha=1}
+    // Long silk pennants: only the little natural sway persists in silence.
+    for(let j=0;j<4;j++){const x=W*(j<2?.08+j*.075:.85+(j-2)*.07),y=H*(.09+.017*(j%2)),len=Math.min(H*.19,W*.27)*(j%2?.85:1.16),wide=Math.max(4,Math.min(14,W*.011));
+      const drift=(Math.sin(.54*time+j*1.57)*.038 + M*.19*Math.sin(time*1.8+j*.78))*(quiet?.55:1)*len;
+      c.fillStyle=j%2?'#ba6953':'#698e83';c.beginPath();c.moveTo(x-wide,y);c.quadraticCurveTo(x-wide+drift*.3,y+len*.44,x+drift-wide*.6,y+len);c.lineTo(x+drift+wide*.55,y+len*.87);c.quadraticCurveTo(x+wide+drift*.45,y+len*.41,x+wide,y);c.fill();
+      c.strokeStyle='#e8bc81';c.lineWidth=1.4;c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x+drift*.28,y+len*.45,x+drift,y+len*.89);c.stroke()}
   }
-  // Live clock intentionally exposes only the next few evidenced beats. Fill
-  // the pattern incrementally. Freeze near targets, never extrapolate a missing beat.
-  function sync(p,t){if(t<nextSync&&!frame.beat)return;nextSync=t+65;
-    for(const b of clock.upcoming(12,0)){const rel=b.index-p.first;if(rel>=0&&rel<=8&&b.epoch===p.epoch){
-      const old=p.mins.get(rel);if(old===undefined||old>t+155)p.mins.set(rel,b.timeMs);
-    }}
-    function at(q,k){const a=p.mins.get((q>>1)+k);if(a===undefined)return null;if(!(q&1))return a;
-      const b=p.mins.get((q>>1)+k+1);return b===undefined?null:(a+b)*.5;}
-    for(const n of p.notes){if(n.call===null||n.call>t+155)n.call=at(n.q,0);if(n.reply===null||n.reply>t+155)n.reply=at(n.q,4)}
+  function limb(i,hand,a,lean,bob,m){const s=hand?1:-1,age=Math.min(3,time-a.last[hand]),power=a.power[hand];
+    const lifted=1-Math.exp(-age*8.7),rebound=Math.sin(age*16)*Math.exp(-age*5.2)*power;
+    const idle=Math.sin(time*(hand?1.31:1.08)+i*1.9+hand*1.1)*(quiet?.9:2.2)*lifted;
+    const targetX=(i===0?25:i===1?19:24)+s*(i===0?10:i===1?8:13),targetY=(i===0?-52:i===1?-51:-53)+s*1.6;
+    const tipX=targetX+lifted*(s*(9+i*2)-3)+idle,tipY=targetY-lifted*(34+10*power)-17*rebound+idle;
+    const gripX=tipX-(hand?16:24)-lifted*(hand?2:4),gripY=tipY-(hand?18:10)+lifted*(hand?0:2);
+    const shoulderX=(hand?-13:-43)+lean,shoulderY=-91+bob,dx=gripX-shoulderX,dy=gripY-shoulderY;
+    const elX=shoulderX+dx*.43+s*2,elY=shoulderY+dy*.52+15+lifted*1.7;
+    line(c,shoulderX,shoulderY,elX,elY,ink,12);line(c,shoulderX,shoulderY,elX,elY,art.palettes[i][hand?0:2],9.4);
+    line(c,elX,elY,gripX,gripY,ink,7.5);line(c,elX,elY,gripX,gripY,hand?'#ebaa79':'#cc8c69',5.1);
+    line(c,elX,elY,elX+(gripX-elX)*.22,elY+(gripY-elY)*.22,'#ebce86',7.9);
+    line(c,gripX-3,gripY-4,tipX,tipY,'#392d30',4);line(c,gripX-3,gripY-4,tipX,tipY,i===2?'#e9c986':'#f5d799',2.7);
+    if(i!==1)oval(c,tipX,tipY,i===0?3.9:2.3,i===0?3.5:2.1,hand?'#ecd883':'#ce7758',ink,.8);oval(c,gripX,gripY,3.5,3.6,'#edb582',ink,1);
   }
-  function closeRound(t){const p=phrase;total+=auto?p.hits:p.points;round++;const report=auto?p.hits+' tiếng đáp từ dàn trống.':p.hits+' / '+p.notes.length+' tiếng đúng · +'+p.points+' điểm.';
-    phrase=null;setSlot(-1);scores();delayUntil=t+880;
-    if(round>=N){done=true;if(!auto)saveBest();text($('drTitle'),'Hạ màn');text($('drPhase'),'KẾT VỞ');text($('drCount'),'5 / 5 câu');
-      tell(auto?'Dàn trống đã đối đáp năm câu. Vở mới sẽ vào theo phách kế.':'Đã đáp năm câu. Tổng '+total+' điểm · kỷ lục chế độ này '+best()+'.');$('drAgain').hidden=auto;}
-    else{text($('drPhase'),'HẾT CÂU');text($('drCount'),'Tiếp theo: câu '+(round+1));tell(report)}
+  const ink='#292c32';
+  function performer(i,m){const a=cast[i],level=i===0?m.bass:i===1?m.mid:m.high;
+    const sway=(Math.sin(time*(.69+i*.10)+i*1.7)*1.55+Math.sin(time*.43+i)*.78)* (quiet?.45:1);
+    const lean=sway+2.7*a.press,bob=Math.sin(time*.77+i*1.23)*1.05+1.8*a.press;
+    c.save();c.translate(a.x,a.y);c.scale(a.s*a.face,a.s);oval(c,1,1,67,7,'#152e309c');
+    // The carving and drum stay sharp and stationary at rest. Jointed arms
+    // solve from the carved shoulder to each real strike point on its surface.
+    c.save();c.translate(lean,bob);c.rotate(.009*sway);c.drawImage(art.body[i],-86,-175,176,201);c.restore();
+    limb(i,0,a,lean,bob,m);c.save();c.translate(24,-49);const tilt=(i===2?.028:.01)*Math.sin((time-a.last[a.hand])*24)*a.press;c.rotate(tilt);c.scale(1+(i===0?.034:.012)*a.press,1-.032*a.press);c.translate(-24,49);c.drawImage(art.inst[i],-86,-175,176,201);
+    if(level>.014||a.accent>.01){c.globalAlpha=clamp(.52*level+.38*a.accent);if(i===0){oval(c,25,-52,29+4*level,9+2*level,null,'#fff1aa',1.15);oval(c,25,-52,14+9*a.accent,4.8+3*a.accent,null,'#fff5bb',.9)}else if(i===1){line(c,-2,-48,18,-55,'#b4ead0',2);line(c,32,-51,45,-53,'#fff2b3',1.8)}else{c.beginPath();c.moveTo(-11,-48);c.quadraticCurveTo(16,-36,54,-48);c.strokeStyle='#ffecb4';c.lineWidth=1.6+level*1.8;c.stroke()}c.globalAlpha=1}c.restore();
+    limb(i,1,a,lean,bob,m);c.restore();
   }
-  function sequence(st,m,t){
-    if(done){if(!auto||t<delayUntil)return;done=false;round=total=0;played=[];scores()}
-    if(deckOpen||document.getElementById('sheet')?.open){if(phrase)discard();text($('drPhase'),'TẠM NGHỈ');text($('drCount'),'');tell('Đóng thanh nhạc để bắt lại từ đầu câu.');return}
-    if(!st.locked||st.source==='waiting'||st.source==='live'&&!m.valid){if(phrase)discard();labelSource('Nhạc · chờ tín hiệu');
-      text($('drTitle'),round?'Giữ chỗ ở câu '+(round+1):'Lắng nghe…');text($('drPhase'),'CHƯA BẮT ĐƯỢC PHÁCH');text($('drCount'),'Không trừ điểm');
-      tell('Cần vài tiếng trống đều để vào câu. Bạn có thể luyện ngay mà không cần nhạc.');return;}
-    if(phrase&&playingEpoch!==st.epoch)discard();labelSource(st.source==='practice'?'Luyện · nhịp riêng 92 BPM':st.source==='chart'?'Nhạc · bản nhịp khớp bài':'Nhạc · phách đã khóa');
-    if(t<delayUntil)return;if(!phrase)arm(st,m);if(!phrase)return;
-    const p=phrase;sync(p,t);const rel=st.beatIndex-p.first,part=rel<0?'hold':rel<4?'call':'answer';
-    if(part!==p.phase){p.phase=part;if(part==='call'){text($('drPhase'),'NGƯỜI GỌI');tell(auto?'Dàn gọi mở câu. Dàn đối sẽ gõ lại sau bốn phách.':'Nhìn mặt trống sáng: nghe câu gọi, chưa cần gõ.')}
-      else if(part==='answer'){text($('drPhase'),auto?'DÀN ĐỐI ĐÁP':'BẠN ĐÁP');tell(auto?'Xem dùi nảy và từng mặt trống sáng khi dàn đối gõ đáp.':'Đến lượt bạn. Gõ lại đúng mặt, đúng phách.')}}
-    const half=rel<0||rel>=8||st.phase==null?-1:(rel%4)*2+(st.phase>=.5?1:0);setSlot(half);
-    for(const n of p.notes){if(!n.shown&&n.call!==null&&n.call<=t){n.shown=true;if(t-n.call<155)mark(n.lane,1,true)}
-      if(n.result!==null||n.reply===null)continue;
-      if(auto&&t>=n.reply){
-        // fire once on the actual clock's cue, never synthesize a grid or
-        // replay a bunch of strikes after a WebView stall.
-        if(t-n.reply<=Math.min(120,st.periodMs*.36)){
-          n.result='auto';p.hits++;mark(n.lane,1,true);p.signLane=n.lane;p.signUntil=t+Math.min(320,st.periodMs*.5);
-          rslots[n.q].classList.add('autoHit');scores();
-        }else n.result='skipped';
-      }else if(!auto&&t>n.reply+152){n.result='miss';rslots[n.q].classList.add('miss')}
-    }
-    if(rel>=0&&rel<8)text($('drCount'),`${1+rel%4} / 4 phách`+(auto&&t<p.signUntil?' · '+instrument[p.signLane]:''));
-    if(p.notes.every(n=>n.result!==null)&&rel>=7&&(rel>7||st.phase>.53))closeRound(t);
+  function water(){for(const p of ripples)if(p.age<1.65){const u=p.age/1.65;c.globalAlpha=(1-u)*(p.source?.69:.26);const radius=(13+u*(80+48*p.power))*p.s;
+    oval(c,p.x,p.y,radius,radius*(.16+.015*u),null,p.source?'#ffd591':'#aec5ac',Math.max(.8,1.6*p.s*(1-u)));
+    if(p.source&&u>.1)oval(c,p.x,p.y,radius*.77,radius*.13,null,'#d5b98b',1)}c.globalAlpha=1}
+  function swallows(){for(const f of flights)if(f.age<f.dur){const u=f.age/f.dur,A=pose(f.from),B=pose(f.to),d=Math.abs(B.x-A.x),alt=Math.min(H*.16,Math.max(24,d*.23)),x=A.x+(B.x-A.x)*u,y=A.y+(B.y-A.y)*u-Math.sin(Math.PI*u)*alt;
+    const heading=Math.atan2(B.y-A.y-Math.PI*Math.cos(Math.PI*u)*alt,B.x-A.x),size=clamp(Math.min(W,H)*.016,3.5,9)*(f.quality>.5?1.17:1);
+    c.save();c.translate(x,y);c.rotate(heading);c.scale(size,size);c.globalAlpha=clamp(Math.min(u*8,(1-u)*8),0,.93);const wing=.65+.40*Math.sin(u*15);
+    c.fillStyle=f.quality>.5?'#bcebd1':'#e8be87';c.beginPath();c.moveTo(1.3,0);c.lineTo(-1.1,-wing);c.lineTo(-.45,-.06);c.lineTo(-1.7,.45);c.lineTo(-.96,.42);c.lineTo(-.35,.17);c.lineTo(.1,.33);c.closePath();c.fill();c.restore()}
+    for(const s of sparks)if(s.age<s.life){const k=1-s.age/s.life;const r=s.s*(1+2*k);c.globalAlpha=.9*k;c.fillStyle=paint[s.i];c.beginPath();c.moveTo(s.x-r,s.y);c.lineTo(s.x,s.y-r*1.68);c.lineTo(s.x+r,s.y);c.lineTo(s.x,s.y+r*1.68);c.closePath();c.fill()}c.globalAlpha=1;
   }
-  const gradeNames={Perfect:'Chính phách',Great:'Rất sát',Good:'Vào nhịp'};
-  function tap(lane,ev){if(!started||auto||document.hidden||deckOpen||$('sheet')?.open)return;
-    const now=performance.now(),e=ev?.timeStamp,t=Number.isFinite(e)&&Math.abs(e-now)<180?e:now;
-    if(t-lastStrike<30)return;lastStrike=t;mark(lane,.80,true);const p=phrase;if(!p||done)return;
-    let note=null,distance=Infinity;for(const n of p.notes){if(n.result===null&&n.reply!==null&&Math.abs(t-n.reply)<distance){distance=Math.abs(t-n.reply);note=n}}
-    if(!note||distance>145){if(p.phase==='answer' && t-lastTap>280){tell('Chưa khớp mặt hoặc nhịp. Theo dấu của ô kế.');lastTap=t}return}
-    const j=clock.judge(note.reply,t,p.epoch);if(!j||!gradeNames[j.grade])return;
-    if(note.lane!==lane){note.result='wrong';rslots[note.q].classList.add('miss');tell('Đúng lúc, nhưng ô này là '+instrument[note.lane]+'.');return}
-    note.result=j.grade;p.hits++;p.points+=j.points;rslots[note.q].classList.add('hit');scores();lastTap=t;
-    tell(instrument[lane]+' · '+gradeNames[j.grade]+'!  +'+j.points);
-  }
-  for(let i=0;i<pads.length;i++){pads[i].addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();tap(i,e)});pads[i].addEventListener('click',e=>{if(e.detail===0)tap(i,e)})}
-  document.addEventListener('keydown',e=>{if(!started||deckOpen||e.repeat||$('sheet')?.open||e.ctrlKey||e.metaKey||e.altKey||e.target.closest?.('input,textarea,select'))return;
-    const i=({a:0,s:1,d:2,'1':0,'2':1,'3':2})[e.key.toLowerCase()];if(Number.isInteger(i)){e.preventDefault();tap(i,e)}});
-  function fit(){if(!canvas.clientWidth||!canvas.clientHeight)return;cw=canvas.clientWidth;ch=canvas.clientHeight;
-    scale=Math.min(1.35,devicePixelRatio||1,1100/cw);canvas.width=Math.max(1,Math.round(cw*scale));canvas.height=Math.max(1,Math.round(ch*scale))}
-  const teeth=Array.from({length:40},(_,i)=>{const a=(-Math.PI*.89)+i/39*(Math.PI*1.78);return [Math.sin(a),-Math.cos(a)]});
-  function paint(m){
-    for(let i=0;i<3;i++){const values=[Math.round(strikes[i]*35),Math.round([m.bass,m.mid,m.high][i]*spectrum*24)];
-      if(levels[2*i]!==values[0]){levels[2*i]=values[0];pads[i].style.setProperty('--struck',(values[0]/35).toFixed(3))}
-      if(levels[2*i+1]!==values[1]){levels[2*i+1]=values[1];pads[i].style.setProperty('--band',(values[1]/24).toFixed(3))}}
-    if(!ctx||!cw||!ch)return;const pen=ctx;pen.setTransform(scale,0,0,scale,0,0);pen.clearRect(0,0,cw,ch);
-    const cx=cw*.67,cy=ch*.66,r=Math.max(12,Math.min(cw*.23,ch*.59)),low=m.bass*spectrum,mid=m.mid*spectrum,hi=m.high*spectrum;
-    // Brass sun stamp: low frequencies flex the large outer skin, mids bend
-    // the paired ribbons, highs etch the radial comb. Only measured 40-bin
-    // detail becomes 40 independent teeth; without it, draw three broad arcs.
-    pen.lineWidth=1;pen.strokeStyle='#c1a2735e';pen.beginPath();pen.arc(cx,cy,r*(.99+.11*low),0,Math.PI*2);pen.stroke();
-    pen.strokeStyle='#c48d6b66';pen.lineWidth=2;pen.beginPath();pen.arc(cx,cy,r*(.75+.09*low),0,Math.PI*2);pen.stroke();
-    pen.strokeStyle='#dbc59b57';pen.lineWidth=Math.max(1,r*.031);pen.beginPath();
-    for(let k=0;k<12;k++){const a=k*Math.PI/6,dr=(k%2?.24:.35)*r;pen.moveTo(cx+Math.sin(a)*dr,cy-Math.cos(a)*dr);pen.lineTo(cx+Math.sin(a+.10)*r*.59,cy-Math.cos(a+.10)*r*.59)}pen.stroke();
-    for(let j=0;j<2;j++){pen.strokeStyle=j?'#dab27a57':'#c77d6191';pen.lineWidth=j?1:2;pen.beginPath();
-      const y=ch*(.20+j*.07),b=mid*ch*.22;pen.moveTo(-2,y);
-      pen.bezierCurveTo(cw*.16,y+ch*.34+b,cw*.25,y-ch*.32-b,cw*.41,y+ch*.10);
-      pen.bezierCurveTo(cw*.52,y+ch*.44+b,cw*.61,y-ch*.28-b,cw*.70,y+ch*.03);pen.stroke()}
-    if(m.detail){const data=m.detail.bands;pen.strokeStyle='#f0cd8a9e';pen.lineWidth=Math.max(1,r*.025);pen.beginPath();
-      for(let i=0;i<40;i++){const [x,y]=teeth[i],d=r*(1.14+data[i]*(.16+.23*spectrum));pen.moveTo(cx+x*r*1.10,cy+y*r*1.10);pen.lineTo(cx+x*d,cy+y*d)}pen.stroke()
-    }else{const lv=[low,mid,hi];for(let i=0;i<3;i++){pen.strokeStyle=['#ee97758a','#dfbc798a','#bad9ba88'][i];pen.lineWidth=2;const a=-2.7+i*1.8;
-      pen.beginPath();pen.arc(cx,cy,r*(1.13+.14*lv[i]),a,a+1.09+lv[i]*.45);pen.stroke()}}
-  }
-  function cycle(t){raf=0;if(!started||document.hidden)return;const gap=last?t-last:16;
-    if(gap>300 && phrase){discard();clock.reset()}last=t;
-    const dt=Math.max(0,Math.min(.25,gap/1000));const raw=window.fjordOutput?.sample()||null;
-    frame=motion.update(raw,dt,t/1000);const st=clock.update(raw,frame,t);sequence(st,frame,t);
-    const decay=Math.exp(-dt*9.2);for(let i=0;i<3;i++)strikes[i]*=decay;
-    if(t>=nextPaint){paint(frame);nextPaint=t+(muteMotion.matches?48:30)}raf=requestAnimationFrame(cycle);
-  }
-  function openDeck(open){deckOpen=open;document.body.classList.remove('cinema');document.body.classList.toggle('drMusicOpen',open);
-    $('drMusic').setAttribute('aria-expanded',String(open));$('deck').hidden=!open;if(phrase)discard()}
-  $('drMusic').onclick=()=>openDeck(!deckOpen);$('hide')?.addEventListener('click',()=>openDeck(false));
-  $('drMode').onclick=()=>setup(!practice);$('drAgain').onclick=()=>setup(practice);
-  function start(p){if(started)return;started=true;document.body.classList.add('chill','drPlaying');$('welcomeOverlay').hidden=true;
-    $('drStage').hidden=$('drMusic').hidden=false;openDeck(false);setup(p);fit();if(!document.hidden)raf=requestAnimationFrame(cycle)}
-  window.startChillMode=()=>start(false);$('drPracticeStart').onclick=()=>start(true);
-  new ResizeObserver(fit).observe(canvas);function suspend(){if(raf)cancelAnimationFrame(raf);raf=0;last=nextPaint=0;if(phrase)discard();clock.reset();strikes.fill(0)}
-  function resume(){if(started&&!document.hidden&&!raf){fit();raf=requestAnimationFrame(cycle)}}
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend();else resume()});window.addEventListener('pagehide',suspend);window.addEventListener('pageshow',resume);
+  function render(m){c.setTransform(dpr,0,0,dpr,0,0);c.lineCap=c.lineJoin='round';c.drawImage(bg,0,0,W,H);foil(m);water();performer(1,m);performer(2,m);performer(0,m);swallows()}
+  function loop(stamp){raf=0;if(document.hidden)return;const dt=last?clamp((stamp-last)/1000,0,.09):0;last=stamp;quiet=reduce.matches;
+    const raw=window.fjordOutput?.sample()||null,sound=motion.update(raw,dt,stamp/1000);direct(dt,sound);
+    if(stamp>=nextPaint){nextPaint=stamp+(quiet?42:30);render(sound)}raf=requestAnimationFrame(loop)}
+  function toggle(on){open=on;document.body.classList.remove('cinema');document.body.classList.toggle('drDeckOpen',open);$('deck').hidden=!open;$('drMusic').setAttribute('aria-expanded',String(open))}
+  $('drMusic').onclick=()=>toggle(!open);$('hide')?.addEventListener('click',()=>toggle(false));
+  function invite(x,y){let pick=-1,dist=Infinity;for(const a of cast){const t=pose(a.i),r=Math.hypot(x-t.x,(y-t.y)*.8)/a.s;if(r<dist){dist=r;pick=a.i}}if(pick>=0&&dist<102)hit(pick,.86,'touch')}
+  view.addEventListener('pointerdown',e=>{if(e.button!==0)return;const r=cv.getBoundingClientRect();invite(e.clientX-r.left,e.clientY-r.top)});
+  view.addEventListener('keydown',e=>{if(e.repeat||e.metaKey||e.ctrlKey||e.altKey)return;const i='123'.indexOf(e.key);if(e.key.length===1&&i>=0){e.preventDefault();hit(i,.86,'touch')}});
+  function suspend(){if(raf)cancelAnimationFrame(raf);raf=last=nextPaint=0}function resume(){if(!document.hidden&&!raf){fit();raf=requestAnimationFrame(loop)}}
+  new ResizeObserver(fit).observe(view);window.addEventListener('resize',fit);document.addEventListener('visibilitychange',()=>document.hidden?suspend():resume());window.addEventListener('pagehide',suspend);window.addEventListener('pageshow',resume);
+  fit();render(motion.frame);resume();
 })();
