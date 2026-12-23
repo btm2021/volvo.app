@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><title>Sàn Nhảy</title><defs><linearGradient id="d" x2="100%" y2="100%"><stop stop-color="#63648c"/><stop offset="1" stop-color="#292a57"/></linearGradient></defs><rect width="128" height="128" rx="22" fill="url(#d)"/>
+<path d="M-12 103 105-12h26L13 117Z" fill="#eef39d" opacity=".13"/><circle cx="74" cy="45" r="30" fill="#ea967f"/>
+<path d="M2 101q59-13 125-4m-108 18 63-23m-7 35 21-35" stroke="#bac5bc" opacity=".54" fill="none"/>
+<g transform="translate(55 37) scale(.50)"><g stroke-linecap="round" stroke-linejoin="round">
+  <path d="M-15 77-41 103-39 132-23 133-24 110 2 91 23 97 53 87 63 65 49 59 38 74 15 76Z" fill="#353966"/>
+  <path d="M3 79q9 0 17 3l21-6 13-17 12 5-13 25-29 11-16-5Z" fill="#68749a"/>
+  <path d="m14 88 30-6 12-16" fill="none" stroke="#c2c5ad" stroke-width="2.3"/>
+  <path d="m-40 127 16 3 9 8-3 3-27-1Z" fill="#f7e8d0"/><path d="m-45 140 27 1" stroke="#e7846c" stroke-width="2"/>
+  <path d="m50 59 10-13 8-4 7 1-7 12-6 11Z" fill="#fff1d4"/><path d="m62 64 14-20" stroke="#e7866d" stroke-width="2"/>
+  <path d="m-12 16-16 4-20-13-12-24 6-6 15 20 16 7 17-7Z" fill="#e7a486"/>
+  <path d="m-57-15-10-8 1-12 3 1 2 8 1-13 3 1v12l4-7 3 2-4 11Z" fill="#efb28e"/>
+  <path d="m11 20 16-9 15-24 8-2 5 6-12 24-17 18Z" fill="#efb993"/>
+  <path d="m43-12 4-8 11-8 3 2-6 5 12-3 1 3-12 5 8-1 1 2-13 6Z" fill="#f6c19a"/>
+  <path d="m-15 10 17-6 16 6 11 12-5 12-11 11 1 21 6 12-35 4-10-9 8-21-5-26Z" fill="#e6e993"/>
+  <path d="m-16 10-17 9 9 23 9-7-2 19-7 20 12 7 9-28 1-32Z" fill="#556687"/>
+  <path d="m14 10 11 6 9 13-8 8-10-4-4 24 8 21-12 2-9-26 7-32Z" fill="#8296a4"/>
+  <path d="m-15 78 26-2" fill="none" stroke="#f3af82" stroke-width="4"/>
+  <path d="M-5 8-9-7l11-2 5 13-5 9Z" fill="#dc9a7a"/>
+  <g transform="rotate(-13 -4 -18)"><path d="M-18-29q7-12 18-8 15 4 14 17l-4 11-6 7-11-2-9-13Z" fill="#f2ba96"/>
+  <path d="m-17-13-6-4 1-10 5-13 9-5 14 3 11 8-1 8-9-5-9 3-9 1 1 10Z" fill="#292c50"/>
+  <path d="m-19-27 26-7" fill="none" stroke="#f29a7c" stroke-width="3.2"/>
+  <path d="m2-21 4-1m-3 12 3-1" fill="none" stroke="#865656" stroke-width="1.4"/></g>
+ </g></g><path transform="translate(23 92) rotate(-40) scale(0.62)" d="M-12-3H3L-2-9 2-12 14 0 2 12-2 9 3 3H-12Z" fill="#e7f59f"/><path transform="translate(103 24) rotate(-40) scale(0.5)" d="M-12-3H3L-2-9 2-12 14 0 2 12-2 9 3 3H-12Z" fill="#f6d999"/></svg>
