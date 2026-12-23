@@ -1,7 +1,8 @@
 beatFeel.app({
   title:'Hồ Koi · Fjord',
-  css:['game.css?v=4','apps/koi/koi.css?v=1'],
+  css:['game.css?v=4','apps/koi/koi.css?v=2'],
   html:`
+<canvas id="waterCanvas"></canvas>
 <canvas id="gameCanvas"></canvas>
 <header><a href="../" aria-label="Kho ứng dụng">‹</a><strong>Hồ Koi</strong><button id="expand" aria-label="Toàn màn hình">⛶</button></header>
 <nav id="modes" hidden>
@@ -15,5 +16,5 @@ beatFeel.app({
 <small>Chỉ chơi khi xe đã đỗ.</small></div></section>
 <section id="deck" hidden></section>
 `,
-  scripts:['../music/ui.js?v=4','../music/rhythm.js?v=8','../music/android-output.js?v=4','../deck.js?v=2','apps/koi/game.js?v=1','../music/player.js?v=9']
+  scripts:['../music/ui.js?v=4','../music/rhythm.js?v=8','../music/android-output.js?v=4','../deck.js?v=2','apps/koi/art.js?v=2','apps/koi/water.js?v=3','apps/koi/game.js?v=3','../music/player.js?v=9']
 });
