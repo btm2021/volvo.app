@@ -9,10 +9,10 @@ beatFeel.app({
 <section id="welcomeOverlay"><div class="hero">
 <div class="eyebrow">Fjord &nbsp; / &nbsp; Beat Feel</div>
 <h1>Hồ<span>Koi</span></h1>
-<p>Cần tự thả theo nhạc. Chạm mặt nước để rải mồi, chạm cá để xem tên.</p>
+<p>Nhịp trầm dội dưới mặt hồ, đàn koi lượn theo giai điệu và nắng vỡ trên từng gợn nước. Chạm nước để rải mồi, chạm cá để xem tên.</p>
 <button id="startChill" class="primary">▶ &nbsp; Bắt đầu câu cá</button>
 <small>Chỉ chơi khi xe đã đỗ.</small></div></section>
 <section id="deck" hidden></section>
 `,
-  scripts:['../music/ui.js?v=4','../music/rhythm.js?v=8','../music/android-output.js?v=4','../deck.js?v=2','apps/koi/art.js?v=3','apps/koi/water.js?v=3','apps/koi/game.js?v=5','../music/player.js?v=10']
+  scripts:['../music/ui.js?v=4','../music/rhythm.js?v=8','../music/android-output.js?v=4','../deck.js?v=2','music-motion-engine.js?v=1','apps/koi/art.js?v=3','apps/koi/water.js?v=current1','apps/koi/game.js?v=current1','../music/player.js?v=10']
 });

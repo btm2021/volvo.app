@@ -84,6 +84,26 @@
   let run, fx = [], shots = [], time = 0;
   let energy = 0, bass = 0, mid = 0, high = 0, beatAge = 9, beats = 0;
   const music = window.createBandResonance();
+  const stageMotion=window.FjordMusicMotion.create(), sound=stageMotion.frame;
+  const quieter=matchMedia('(prefers-reduced-motion: reduce)');
+  let flagPhase=0,fringe=0,drumSlot=0;
+  const drums=Array.from({length:7},()=>({age:1,amp:0}));
+  // Fixed brass studs run from the keep out to the gate. Store world geometry only.
+  const studs=Array.from({length:31},(_,i)=>{
+    const u=i/30,s=(1-u)*(LENGTH-2)+.8,p=at(s),n=at(s-.35);
+    return {u,x:p.x,y:p.y,horizontal:Math.abs(p.x-n.x)>Math.abs(p.y-n.y)};
+  });
+  const standards=[[37,89,1],[64,89,-1],[5,42,1],[95,45,-1]];
+  function stageTick(dt,raw,now){
+    stageMotion.update(raw,dt,now);
+    flagPhase=(flagPhase+dt*(.60*sound.energy+5.1*sound.mid)+sound.midAttack*.23)%TAU;
+    fringe=(fringe+dt*(1.2*sound.mid+5.2*sound.high)+sound.highAttack*.26)%TAU;
+    for(const d of drums)d.age=Math.min(1,d.age+dt/.72);
+    if(sound.beat){
+      const d=drums[drumSlot];d.age=0;d.amp=sound.beatStrength;
+      drumSlot=(drumSlot+1)%drums.length;
+    }
+  }
   const spells = [
     { color: 34, name: 'DỘI ĐẤT', origin: [37, 80] },
     { color: 181, name: 'BĂNG TUYẾN', origin: [50, 83] },
@@ -428,8 +448,8 @@
     e.preventDefault();callTap();
   });
   const motion = window.createBeatMotion();
-  function listen(dt) {
-    music.read(dt);
+  function listen(dt,raw) {
+    music.read(dt,raw); // Borrow this frame; never consume the native beat twice.
     [bass, mid, high] = music.levels;
     energy = .5 * bass + .35 * mid + .15 * high;
     beatAge += dt;signalAge=music.live?0:signalAge+dt;
@@ -449,9 +469,11 @@
   }
   function ring(x, y, r, hue) { if (fx.length < 240) fx.push({ ring: r, x, y, life: .4, max: .4, hue }); }
 
-  function step(dt) {
+  function step(dt,now=performance.now()/1000) {
     time += dt; titleAge += dt;
-    if(!paused&&selected<0)listen(dt);
+    const raw=window.fjordOutput?.sample();
+    stageTick(dt,raw,now); // Ambient motion also runs between waves and over the build panel.
+    if(!paused&&selected<0)listen(dt,raw);
     if(live&&(paused||selected>=0))return;
     for (const c of casts) c.age += dt;
     casts = casts.filter(c => c.age < c.ttl);
@@ -557,7 +579,8 @@
     return { x: (vw - w) / 2, y: top, w, h };
   }
   function relayout() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const dpr = Math.min(window.devicePixelRatio || 1,1.45,
+      Math.sqrt(1400000/Math.max(1,canvas.clientWidth*canvas.clientHeight)));
     if (vw !== canvas.clientWidth || vh !== canvas.clientHeight) {
       vw = canvas.clientWidth; vh = canvas.clientHeight;
       canvas.width = Math.floor(vw * dpr); canvas.height = Math.floor(vh * dpr);
@@ -643,11 +666,14 @@
   }
   function drawTower(t,i){
     const x=X(PADS[i][0]),y=Y(PADS[i][1]),w=unit*(10.6+t.lv*.55);
-    const band=towerBand(t.type),v=[bass,mid,high][band];
+    const band=towerBand(t.type),v=band===0?sound.bass:band===1?sound.mid:sound.high;
+    const soft=quieter.matches?.36:1,thump=sound.pulse*soft,lift=.044*thump+.022*v*soft;
     ctx.globalCompositeOperation='lighter';
-    light(TOWERS[t.type].hue,x,y,w*2,w*2,.14+.4*v+.45*t.kick);
+    light(TOWERS[t.type].hue,x,y,w*(2+.38*v),w*(2+.35*thump),.14+.40*v+.45*t.kick);
     ctx.globalCompositeOperation='source-over';
-    ctx.drawImage(art[t.type],x-w/2,y-w*(.65+.045*t.kick),w,w);
+    // Recoil is musical and visual only; range, tile positions and firing cadence stay intact.
+    ctx.drawImage(art[t.type],x-w*(.5+.027*thump),y-w*(.65+.045*t.kick+lift),
+      w*(1+.054*thump),w*(1+lift));
     if(t.lv>=3){
       ctx.fillStyle=t.lv===5?'#ffcf53':'#c1f0fa';
       for(const side of [-1,1]){
@@ -659,14 +685,17 @@
   }
   function drawKeep(){
     const x=X(KEEP.x),y=Y(KEEP.y),w=unit*20;
-    light(35,x,y,w*1.6,w*1.6,.42+bass*.35);
-    ctx.drawImage(art.keep,x-w/2,y-w*.69,w,w);
+    const soft=quieter.matches?.36:1,p=sound.pulse*soft;
+    light(35,x,y,w*(1.6+.7*sound.bass),w*(1.6+.4*p),.40+.32*sound.bass+.18*p);
+    ctx.drawImage(art.keep,x-w*(.5+.030*p),y-w*(.69+.045*p),w*(1+.060*p),w*(1+.045*p));
     ctx.fillStyle='#132238';ctx.fillRect(x-w*.42,y+unit*5,w*.84,5);
     ctx.fillStyle='#8cfdac';ctx.fillRect(x-w*.42,y+unit*5,w*.84*run.hp/run.maxHp,5);
   }
   function drawFoe(f){
     const k=FOES[f.type], x=X(f.x),r=unit*3.25*k.size;
-    const y=Y(f.y)+Math.sin(time*9+f.wob)*r*.14;
+    const soft=quieter.matches?.36:1;
+    const y=Y(f.y)+Math.sin(time*9+f.wob+flagPhase)*r*.14-
+      r*soft*(.34*sound.pulse+.13*sound.mid*(1+Math.sin(f.wob+flagPhase)));
     if(f.slow>0||f.flash>0||f.type==='boss')light(f.slow>0?195:k.hue,x,y,r*4,r*4,.5+f.flash*.5);
     ctx.drawImage(art[f.type],x-r,y-r,r*2,r*2);
     if(f.flash>.5)circle(x,y,r*.76,'#fff8');
@@ -675,12 +704,60 @@
       ctx.fillStyle=f.slow>0?'#95eaff':'#ff7e67';ctx.fillRect(x-r,y-r-4,r*2*Math.max(0,f.hp/f.max),4);
     }
   }
+  function soundRoad(){
+    if(sound.energy+sound.pulse<.012&&!drums.some(d=>d.age<1))return;
+    const bins=sound.detail?.bands,soft=quieter.matches?.44:1;
+    ctx.save();ctx.lineCap='round';ctx.strokeStyle='#fff1b4';
+    for(let i=0;i<studs.length;i++){
+      const k=studs[i];
+      let front=0;
+      for(const d of drums)if(d.age<1){
+        const dist=(k.u-d.age)/.115;
+        if(Math.abs(dist)<1)front=Math.max(front,(1-dist*dist)*(.48+.52*d.amp)*(1-d.age*.42));
+      }
+      const detail=bins?bins[Math.round(k.u*39)]:0;
+      const intensity=(front*.88+detail*.33)*soft;if(intensity<.032)continue;
+      const x=X(k.x),y=Y(k.y),span=unit*(1.08+front*1.28),side=unit*2.30;
+      ctx.lineWidth=Math.max(.8,unit*(.24+.28*front));ctx.globalAlpha=Math.min(.82,intensity);
+      ctx.beginPath();
+      if(k.horizontal){ctx.moveTo(x-span,y-side);ctx.lineTo(x+span,y-side);ctx.moveTo(x-span,y+side);ctx.lineTo(x+span,y+side)}
+      else{ctx.moveTo(x-side,y-span);ctx.lineTo(x-side,y+span);ctx.moveTo(x+side,y-span);ctx.lineTo(x+side,y+span)}
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function drawStandards(){
+    // Silk blows downstream with the mid band; treble ripples the gold selvage.
+    // No screen flash, no per-beat allocation, and no need for a present target.
+    const soft=quieter.matches?.40:1;
+    for(let i=0;i<standards.length;i++){
+      const [wx,wy,sign]=standards[i],x=X(wx),y=Y(wy),u=unit*(i<2?1:.75);
+      const wind=sound.mid*soft,glint=sound.shimmer*soft,p=sound.pulse*soft;
+      const h=u*(10.6+.70*p),l=u*(3.5+5.3*wind),top=y-h;
+      const bend=u*(.95+wind*(.9+2.2*Math.sin(flagPhase+i*.72)));
+      const tip=top+u*(2.65-1.7*wind)+bend;
+      ctx.lineCap='round';ctx.lineWidth=Math.max(1.2,u*.39);ctx.strokeStyle='#c6a67a';
+      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,top-u*.55);ctx.stroke();
+      ctx.fillStyle=i%2?'#2f7475':'#ac614b';ctx.beginPath();
+      ctx.moveTo(x,top);ctx.quadraticCurveTo(x+sign*l*.52,top+bend*.68,x+sign*l,tip);
+      ctx.lineTo(x+sign*l*.65,tip+u*.78);ctx.lineTo(x+sign*l*.83,tip+u*2.3);
+      ctx.quadraticCurveTo(x+sign*l*.44,top+bend+u*3.4,x,top+u*3.3);ctx.closePath();ctx.fill();
+      const detail=sound.detail?.bands[25+i*4]||0;
+      ctx.lineWidth=Math.max(1,u*(.28+.21*glint));ctx.strokeStyle='#efd095';
+      ctx.beginPath();ctx.moveTo(x,top+u*.4);
+      ctx.quadraticCurveTo(x+sign*l*.52,top+u*.4+bend*.50,x+sign*l,tip);
+      ctx.lineTo(x+sign*(l+u*(.35+2.3*(detail+sound.high)*soft)),
+        tip+u*(.75+.72*sound.high*Math.sin(fringe+i)));ctx.stroke();
+      circle(x,top-u*.5,u*(.46+.36*glint),'#ffe5a3');
+    }
+  }
   function drawResonance() {
     if (!live) return;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < 3; i++) {
-      const v = music.levels[i], a = music.accents[i], sp = spells[i];
+      const v=i===0?sound.bass:i===1?sound.mid:sound.high;
+      const a=i===0?sound.pulse:i===1?sound.midAttack:sound.shimmer,sp=spells[i];
       if (v + a < .035) continue;
       const x = X(sp.origin[0]), y = Y(sp.origin[1]);
       const r = unit * (1.6 + v * 3.7), tip = y - unit * (4 + 11 * v);
@@ -737,12 +814,13 @@
     terrain();
     ctx.drawImage(landscape,0,0,vw,vh);
     ctx.globalCompositeOperation='lighter';
-    light(165,X(25),Y(25),field.w,field.h,.13*mid);
-    light(38,X(72),Y(65),field.w,field.h,.13*bass);
+    if(sound.mid>.025)light(165,X(25),Y(25),field.w,field.h,.14*sound.mid);
+    if(sound.bass>.025)light(38,X(72),Y(65),field.w,field.h,.15*sound.bass);
     ctx.globalCompositeOperation='source-over';
     ctx.setLineDash([unit * 2, unit * 5]); ctx.lineDashOffset = -time * unit * 9;
     road(unit*.48, 'rgba(255,247,188,'+(.22+.62*mid)+')');
     ctx.setLineDash([]);
+    soundRoad();drawStandards();
     if(command.mark&&command.markTime>0){
       const x=X(command.mark.x),y=Y(command.mark.y),r=unit*5;
       ctx.save();ctx.strokeStyle='#ffe1a2';ctx.lineWidth=Math.max(1.5,unit*.36);
@@ -847,7 +925,7 @@
       const a = area();
       if (vw !== canvas.clientWidth || vh !== canvas.clientHeight || Math.abs(a.h - field.h) > 2 || Math.abs(a.y - field.y) > 2) relayout();
     }
-    step(dt);
+    step(dt,now/1000);
     render();
   }
   addEventListener('resize', relayout);

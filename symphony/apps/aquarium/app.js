@@ -17,8 +17,8 @@ beatFeel.app({
 <dialog id="aqNotes" aria-labelledby="aqNotesTitle">
   <div class="aq-note-head"><h2 id="aqNotesTitle">Bên trong khe đá</h2><button type="button" id="aqClose" aria-label="Đóng">×</button></div>
   <p>Một bể nước ngọt với thảm cây thấp và đá xám kiểu Iwagumi. Cá neon và cá tam giác bơi theo đàn; cá sặc trân châu đi chậm hơn, thường tách khỏi đàn nhỏ.</p>
-  <p>Chạm để thả mồi. Khi có phổ âm, tiếng trầm làm vân sáng chạy qua sườn đá, âm trung kéo đàn cá bơi sát nhau, âm cao làm bọt khí nổi thành chùm. Khi im nhạc, cá chỉ bơi tự nhiên.</p>
+  <p>Chạm để thả mồi. Khi có phổ âm, mỗi tiếng trầm hắt sáng lên lòng hồ rồi lan dọc sườn đá. Âm trung gom đàn cá, còn dải cao làm đốm sáng trên mặt nước và bọt khí lấp lánh. Khi im nhạc, cá chỉ bơi tự nhiên.</p>
   <details><summary>Ảnh hồ và giấy phép</summary><p><a href="https://commons.wikimedia.org/wiki/File:Iwagumi_Scape.jpg" target="_blank" rel="noopener">Iwagumi Scape</a> của Moritz Holzinger, bản chỉnh của Dachbewohner. Ảnh được bố cục lại và chỉnh màu cho cảnh đêm; ảnh gốc và hai bản chỉnh cùng theo <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a>. Cá và hiệu ứng là những lớp riêng.</p></details>
 </dialog>`,
-  scripts:['../music/ui.js?v=4','../music/rhythm.js?v=8','../music/android-output.js?v=4','../deck.js?v=2','band-resonance.js?v=1','apps/aquarium/game.js?v=ravine2','../music/player.js?v=10']
+  scripts:['../music/ui.js?v=4','../music/rhythm.js?v=8','../music/android-output.js?v=4','../deck.js?v=2','music-motion-engine.js?v=1','apps/aquarium/game.js?v=ravine-motion1','../music/player.js?v=10']
 });

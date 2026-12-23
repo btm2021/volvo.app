@@ -4,6 +4,7 @@
   const $ = id => document.getElementById(id);
   const canvas = $('gameCanvas'), ctx = canvas.getContext('2d');
   const TAU = Math.PI * 2;
+  const motion = window.FjordMusicMotion.create();
   const rand = (a, b) => a + Math.random() * (b - a);
   const pick = list => list[Math.floor(Math.random() * list.length)];
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -51,19 +52,22 @@
   // ---------- state ----------
   let vw = 0, vh = 0, dpr = 1, unit = 1, top = 120, sized = false;
   let koi = [], food = [], ripples = [], drops = [], petals = [], pads = [];
-  let time = 0, frameNo = 0, beats = 0, lastBeat = -9, beatGlow = 0, bloom = .2;
+  let time = 0, frameNo = 0, beats = 0, beatGlow = 0, bloom = .2;
   let bass = 0, mid = 0, high = 0, level = 0, slow = 0, mood = { bass: .3, mid: .3, high: .3 };
   let theme = 0, themeTime = 0, themeFade = 0, sinceSound = 9, dragon = null, dragonWait = 25, dragons = 0, tag = null;
   let casts = 0, caught = 0, lost = 0;
 
   // ---------- the three bands of the music, each with one colour and one job ----------
   const BANDS = [
-    { name: 'Trầm', does: 'sóng lan · cá vọt', colour: '#ff8a4c', rgb: [1, .45, .2], gap: .24, fall: 3.2 },
-    { name: 'Trung', does: 'cá phát sáng', colour: '#3df2b4', rgb: [.12, 1, .62], gap: .2, fall: 4 },
-    { name: 'Cao', does: 'đom đóm · hoa', colour: '#8cc8ff', rgb: [.45, .72, 1], gap: .12, fall: 5 }
-  ].map(b => ({ ...b, avg: 0, lo: 0, top: .3, n: 0, hit: 0, last: -9 }));
+    { colour: '#e8bb74', n: 0, hit: 0 },
+    { rgb: [.24, .86, .70], n: 0, hit: 0 },
+    { colour: '#c3eceb', n: 0, hit: 0 }
+  ];
   const [LOW, MIDDLE, TREBLE] = BANDS;
-  let source = 'none', kick = 0, waves = [], sparks = [];
+  let source = 'none', kick = 0, flowPhase = 0, waves = [], sparks = [];
+  const shoals = new Float32Array(10); // Ten local reflections, four measured FFT bins each.
+  let hasDetail = false, lastGlint = -Infinity;
+  const pressure = { x: .46, y: .48 };
 
   // ---------- layout ----------
   const art = window.koiArt, waterCanvas = $('waterCanvas');
@@ -220,7 +224,10 @@
       }
     }
     const d = Math.hypot(gx - k.x, gy - k.y) || 1;
-    const sway = target ? 0 : Math.sin(time * .5 + k.seed) * .35;
+    // A shared current bends the whole school, with a phase lag across the water.
+    // Food and the hook still take precedence over the current.
+    const drift = flowPhase + k.x / Math.max(1, vw) * 3.1 - k.y / Math.max(1, vh) * 2.3;
+    const sway = target ? 0 : Math.sin(time * .5 + k.seed) * .24 + mid * Math.sin(drift + .29 * k.side) * .88;
     let dx = Math.cos(Math.atan2(gy - k.y, gx - k.x) + sway), dy = Math.sin(Math.atan2(gy - k.y, gx - k.x) + sway);
     // Keep a little room between neighbours and stay off the banks.
     if (!target) for (const o of koi) {
@@ -247,10 +254,10 @@
     k.om += (clamp(err * 1.3, -turn, turn) - k.om) * Math.min(1, dt * (target ? 8 : banked ? 4.5 : 2.2));
     k.a += k.om * dt;
     k.surge = Math.max(0, (k.surge || 0) - dt * 3.6);
-    const go = k.v0 + (target ? 0 : L * .85 * k.surge);
+    const go = k.v0 + (target ? 0 : L * (.64 + .32 * bass) * k.surge);
     k.x += Math.cos(k.a) * go * dt; k.y += Math.sin(k.a) * go * dt;
-    k.amp += (.45 + k.burst * .5 + level * .2 + k.surge * 1.1 - k.amp) * Math.min(1, dt * 8);
-    k.phase += dt * (2 + go / L * 4.6 + k.surge * 5);
+    k.amp += (.45 + k.burst * .46 + mid * .82 + k.surge * .76 - k.amp) * Math.min(1, dt * 8);
+    k.phase += dt * (2 + go / L * 4.1 + mid * 3.3 + k.surge * 3.7);
     if (k.leap > 0) { k.leap += dt * 1.15; if (k.leap >= 1) { k.leap = 0; splash(k.x, k.y, 14); } }
     trail(k);
   }
@@ -295,67 +302,49 @@
   }
 
   // ---------- music ----------
-  const gaps = [];
-  let period = .6, anchor = 0, heard = [];
-  function listen(dt) {
-    // Read exactly once per frame: the beat flag is consumed by the read.
-    const s = window.rhythm?.sample() || {};
-    const pulse = s.pulse || 0, ease = (old, v) => old + (v - old) * Math.min(1, dt * (v > old ? 16 : 4));
-    bass = ease(bass, s.bass ?? pulse); mid = ease(mid, s.mid ?? pulse * .7); high = ease(high, s.high ?? pulse * pulse);
-    level += ((s.level ?? pulse) - level) * Math.min(1, dt * 3);
+  // One measured frame drives fishing, tail strokes and every drawing layer.
+  // No tempo clock is interpreted as bass when the player has no spectrum.
+  let period = 0;
+  function listen(f, dt, playing) {
+    bass = LOW.n = f.bass; mid = MIDDLE.n = f.mid; high = TREBLE.n = f.high;
+    level = f.energy; beatGlow = f.pulse;
+    LOW.hit = f.pulse; MIDDLE.hit = Math.max(f.midAttack, MIDDLE.hit * Math.exp(-dt * 8));
+    TREBLE.hit = f.shimmer;
+    kick = clamp(.53 * bass + .66 * f.pulse + .36 * f.bassLift, 0, 1);
+    flowPhase = (flowPhase + dt * (.23 + 1.5 * mid + .32 * level)) % TAU;
     slow += (level - slow) * Math.min(1, dt * .2);
-    for (const [key, v] of [['bass', bass], ['mid', mid], ['high', high]]) mood[key] += (v - mood[key]) * Math.min(1, dt * .08);
-    sinceSound = level > .06 || s.beat ? 0 : sinceSound + dt;
-    analyse(s, dt);
+    const moodRate = 1 - Math.exp(-dt * .09);
+    for (const voice of ['bass', 'mid', 'high']) mood[voice] += (f[voice] - mood[voice]) * moodRate;
+    sinceSound = f.active ? 0 : sinceSound + dt;
+    source = f.valid ? 'fft' : 'none'; period = f.interval;
+    hasDetail = !!f.detail;
+    if (hasDetail) {
+      const bins = f.detail.bands;
+      for (let j = 0; j < 10; j++) {
+        const i = j * 4, a = bins[i], b = bins[i+1], c = bins[i+2], d = bins[i+3];
+        shoals[j] = .14 * (a+b+c+d) + .44 * Math.max(a,b,c,d);
+      }
+    }
     colourWater(dt);
-    beatGlow = Math.max(0, beatGlow - dt * 3);
     bloom = clamp(bloom + dt * (sinceSound < 1 ? .006 + level * .016 : -.004), .15, 1);
-    if (s.beat) onBeat();
-  }
-  // Each band is measured against its own recent range, so quiet songs move the pond too.
-  function analyse(s, dt) {
-    const full = s.bass !== undefined, raw = full ? [s.bass, s.mid, s.high] : [s.pulse || 0, 0, 0];
-    source = sinceSound > 1.5 ? 'none' : full ? 'fft' : 'bpm';
-    kick = Math.max(0, kick - dt * LOW.fall);
-    BANDS.forEach((b, i) => {
-      const x = raw[i] || 0;
-      b.top = Math.max(x, b.top - dt * .18); b.lo = Math.min(x, b.lo + dt * .18);
-      const target = x < .02 ? 0 : clamp((x - b.lo) / Math.max(.5, b.top - b.lo), 0, 1);
-      b.n += (target - b.n) * Math.min(1, dt * (target > b.n ? 30 : 8));
-      b.hit = Math.max(0, b.hit - dt * b.fall);
-      if (x - b.avg > .085 && x > .12 && time - b.last > b.gap) strikeBand(i);
-      b.avg += (x - b.avg) * Math.min(1, dt * 9);
-    });
-    if (s.beat && time - LOW.last > LOW.gap) strikeBand(0);
-  }
-  function strikeBand(i) {
-    const b = BANDS[i];
-    b.hit = 1; b.last = time;
-    if (i === 0) {
-      // The drum: a wave from the middle of the pond that every fish feels.
-      kick = 1;
-      const x = vw * rand(.44, .56), y = top + (vh - top) * rand(.4, .52);
-      ripple(x, y, 4.6);
-      waves.push({ x, y, t: 0, reach: Math.max(vw, vh) * .52 });
-      if ((rod.state === 'wait' || rod.state === 'bite')) waves.push({ x: rod.x, y: rod.y, t: 0, reach: 90 * unit });
-      for (const k of koi) { k.surge = 1; k.burst = Math.max(k.burst, .35); }
-    } else if (i === 2) {
-      for (let j = 0; j < 5 && sparks.length < 30; j++) sparks.push({ x: rand(.04, .96) * vw, y: rand(top + 20, vh - 90), t: 0, size: rand(7, 15) * unit });
+    if (f.beat) {
+      const k = koi.length ? koi[(f.sequence * 5) % koi.length] : null;
+      const x = k ? clamp(k.x, vw*.12, vw*.88) : vw*.46, y = k ? clamp(k.y, top+12, vh*.9) : vh*.48;
+      pressure.x = x / Math.max(1,vw); pressure.y = y / Math.max(1,vh);
+      ripple(x,y,1.8+2.4*f.beatStrength);
+      if (waves.length >= 5) waves.shift();
+      waves.push({ x,y,t:0,force:f.beatStrength,reach: Math.min(vw,vh) * (.23+.35*f.beatStrength) });
+      if (k) { k.surge = .45+.55*f.beatStrength; k.burst = Math.max(k.burst, .44); }
+      if (playing) onBeat();
+    }
+    // Sparkle budgets never block the continuous high-band shimmer.
+    if (f.highAttack > .09 && time-lastGlint > .10 && sparks.length < 18) {
+      lastGlint = time;
+      for (let j = 0; j < 2; j++) sparks.push({x:rand(.11,.89)*vw,y:lerp(top,vh,rand(.14,.83)),t:0,size:rand(4,8)*unit,force:f.highAttack});
     }
   }
   function onBeat() {
-    const gap = time - lastBeat;
-    if (gap > .27 && gap < 1.25) { gaps.push(gap); if (gaps.length > 12) gaps.shift(); }
-    if (gaps.length >= 3) {
-      let p = gaps.slice().sort((a, b) => a - b)[gaps.length >> 1];
-      while (p < .45) p *= 2;
-      period = p;
-    }
-    // Pull the predicted beat grid towards what was just heard.
-    const off = time - anchor - Math.round((time - anchor) / period) * period;
-    anchor += off * (Math.abs(off) < period * .25 ? .35 : 1);
-    lastBeat = time; beats++; beatGlow = 1; heard.push(time);
-    if (heard.length > 8) heard.shift();
+    beats++;
     if (koi.length) {
       const k = pick(koi); k.burst = Math.min(1, k.burst + .4 + bass * .5);
       if (beats % 2 === 0) ripple(k.x, k.y, .7 + bass);
@@ -544,8 +533,6 @@
   // ---------- scene control ----------
   const crowd = () => Math.round(clamp(vw * vh / 60000, 8, 14));
   function step(dt) {
-    time += dt;
-    listen(dt);
     themeTime += dt; themeFade = Math.max(0, themeFade - dt * .25);
     if (themeTime > 150) { themeTime = 0; theme = (theme + 1) % THEMES.length; themeFade = 1; }
     // One fish to a pellet, so feeding never piles the whole pond into one spot.
@@ -562,12 +549,6 @@
     dragonStep(dt);
     for (const f of food) f.t += dt;
     food = food.filter(f => !f.gone && f.t < 14);
-    for (const w of waves) w.t += dt * 1.7;
-    waves = waves.filter(w => w.t < 1);
-    for (const p of sparks) p.t += dt * 1.8;
-    sparks = sparks.filter(p => p.t < 1);
-    for (const r of ripples) r.t += dt * .75;
-    ripples = ripples.filter(r => r.t < 1);
     for (const d of drops) { d.x += d.vx * dt; d.y += d.vy * dt; d.vx *= 1 - dt * 2; d.vy *= 1 - dt * 2; d.life -= dt; }
     drops = drops.filter(d => d.life > 0);
     for (const p of petals) {
@@ -646,7 +627,8 @@
     for (const k of list) if (!k.leap) drawFish(k);
     for (const p of shownPads()) { const q = padPlace(p); water.draw(padSheets[p.kind], quad(p.x + 22 * unit, q.y + 34 * unit, q.size, q.a), { shadow: .4, bias: 2.4 }); }
     const rings = ripples.filter(r => r.t >= 0).map(r => [r.x, r.y, (8 + r.t * 74 * r.size) * unit, (1 - r.t) * Math.min(1.2, r.size)]);
-    water.surface(causticSheet, { time, unit, beat: beatGlow, kick, mid: MIDDLE.n, high: TREBLE.n, sky: t.sky, light: t.light, ripples: rings });
+    water.surface(causticSheet, { time, unit, beat: beatGlow, kick, flow: flowPhase,
+      origin: pressure, mid, high, sky:t.sky, light:t.light, ripples:rings });
     for (const k of list) if (k.leap) drawFish(k, { haze: 0 }, 1 + Math.sin(Math.PI * clamp(k.leap, 0, 1)) * .3);
   }
   function swimmers() {
@@ -734,17 +716,61 @@
     g.drawImage(flat, cx - width / 2, cy - width / 4, width, width / 2);
   }
   function ring(x, y, r, colour, width) { ctx.strokeStyle = colour; ctx.lineWidth = width; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke(); }
+  // Curved shards of reflected light, not an equalizer pasted onto the pond.
+  // With a v1 three-band host there are just three strokes, one per real band.
+  function drawCurrent() {
+    if (Math.max(level,bass,mid,high) < .012) return;
+    ctx.save(); ctx.globalCompositeOperation='lighter'; ctx.lineCap='round';
+    const n=hasDetail?10:3;
+    for(let j=0;j<n;j++){
+      const a=hasDetail?shoals[j]:BANDS[j].n;
+      if(a<.023)continue;
+      const slot=hasDetail?j:[1,5,8][j], t=slot/9, ph=flowPhase+slot*1.44;
+      const x=vw*(.12+((slot*.618034+.08)%1)*.73), y=vh*(.19+((slot*.381967+.17)%1)*.62);
+      const len=Math.min(vw,vh)*(.042+.116*a)*(1+.34*mid);
+      const bend=(Math.sin(ph)*.30-.14+mid*.23)*len;
+      ctx.strokeStyle=t<.34?'#eac18b':t<.69?'#81d8b9':'#bbebe7';
+      ctx.globalAlpha=Math.min(.58,a*(.29+.33*high)+a*beatGlow*.17);
+      ctx.lineWidth=(.85+(1-t)*1.4+a*2.3)*unit;
+      ctx.beginPath(); ctx.moveTo(x-len*.62,y+bend);
+      ctx.bezierCurveTo(x-len*.15,y-len*.21-bend,x+len*.2,y+bend*.45,x+len*.62,y-len*.18);
+      ctx.stroke();
+    }
+    // Two thin, turning wake crests behind each tail. Geometry reacts to mids;
+    // high notes catch the edges. Never move a fish away from the user's bait.
+    if(mid+.48*high>.055){
+      const count=Math.min(koi.length,9);
+      for(let i=0;i<count;i++) {
+        const k=koi[i],tail=k.spine[N-1],next=k.spine[N-2];
+        const d=Math.max(1,Math.hypot(tail.x-next.x,tail.y-next.y));
+        const tx=(tail.x-next.x)/d,ty=(tail.y-next.y)/d,nx=-ty,ny=tx;
+        const local=hasDetail?shoals[(i*3+4)%10]:mid;
+        const reach=k.len*(.13+.46*mid+.19*local), fan=k.len*(.055+.075*mid);
+        const bend=Math.sin(flowPhase+k.seed)*reach*.27*mid;
+        ctx.globalAlpha=Math.min(.55,(.29*mid+.23*local+.13*high)*(.56+.44*k.depth));
+        ctx.strokeStyle='#a6e8d9';ctx.lineWidth=(.8+.9*high)*unit;ctx.beginPath();
+        for(let side=-1;side<=1;side+=2){
+          const x=tail.x+nx*side*fan*.32,y=tail.y+ny*side*fan*.32;
+          ctx.moveTo(x,y);ctx.quadraticCurveTo(x+tx*reach*.48+nx*(bend+side*fan),
+            y+ty*reach*.48+ny*(bend+side*fan),x+tx*reach+nx*(.55*bend+side*fan*1.35),
+            y+ty*reach+ny*(.55*bend+side*fan*1.35));
+        }
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
   function drawMusic() {
     ctx.globalCompositeOperation = 'lighter';
     for (const w of waves) {
-      const r = w.reach * (1 - (1 - w.t) * (1 - w.t)), a = (1 - w.t) * (1 - w.t * .4);
+      const r = w.reach * (1 - (1 - w.t) * (1 - w.t)), a = (1 - w.t) * (1 - w.t * .4) * (.35 + .65*w.force);
       ctx.strokeStyle = LOW.colour;
-      ctx.globalAlpha = a * .22; ctx.lineWidth = 22 * unit; ctx.beginPath(); ctx.arc(w.x, w.y, r, 0, TAU); ctx.stroke();
-      ctx.globalAlpha = a * .8; ctx.lineWidth = 3.2 * unit; ctx.beginPath(); ctx.arc(w.x, w.y, r, 0, TAU); ctx.stroke();
+      ctx.globalAlpha = a * .16; ctx.lineWidth = (5+9*w.force)*unit; ctx.beginPath(); ctx.ellipse(w.x,w.y,r,r*.78,-.18,0,TAU); ctx.stroke();
+      ctx.globalAlpha = a * .68; ctx.lineWidth = (1.2+1.4*w.force)*unit; ctx.beginPath(); ctx.ellipse(w.x,w.y,r,r*.78,-.18,Math.PI*.88,Math.PI*1.84); ctx.stroke();
     }
     ctx.fillStyle = TREBLE.colour;
     for (const p of sparks) {
-      const a = Math.sin(Math.PI * p.t), s = p.size * (.5 + a * .7);
+      const a = Math.sin(Math.PI * p.t) * (.38 + .62*p.force), s = p.size * (.5 + a * .7);
       ctx.globalAlpha = a; glow(p.x, p.y, s * 3.4, a * .7); ctx.globalAlpha = a;
       ctx.beginPath(); ctx.moveTo(p.x, p.y - s);
       for (const [x, y] of [[s, 0], [0, s], [-s, 0], [0, -s]]) ctx.quadraticCurveTo(p.x, p.y, p.x + x, p.y + y);
@@ -766,8 +792,9 @@
     ctx.clearRect(0, 0, vw, vh);
     const t = THEMES[theme];
     for (const f of food) { ctx.fillStyle = '#0004'; ctx.beginPath(); ctx.arc(f.x + 5 * unit, f.y + 8 * unit, 4 * unit, 0, TAU); ctx.fill(); ctx.fillStyle = '#c97b30'; ctx.beginPath(); ctx.arc(f.x, f.y, 4 * unit, 0, TAU); ctx.fill(); ctx.fillStyle = '#ffdd99'; ctx.beginPath(); ctx.arc(f.x - unit, f.y - 1.2 * unit, 1.5 * unit, 0, TAU); ctx.fill(); }
-    drawPads();
+    drawCurrent();
     drawMusic();
+    drawPads();
     for (const p of petals) {
       ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a);
       ctx.fillStyle = theme === 2 ? '#dbe8ffaa' : '#ffcddcd8'; ctx.beginPath(); ctx.moveTo(-7 * unit, 0); ctx.bezierCurveTo(-3 * unit, -6 * unit, 7 * unit, -4 * unit, 7 * unit, 0); ctx.bezierCurveTo(7 * unit, 4 * unit, -3 * unit, 6 * unit, -7 * unit, 0); ctx.fill(); ctx.restore();
@@ -831,6 +858,20 @@
     arrivals = list.map((v, i) => () => makeKoi(v, (.15 + .7 * (i * .618 % 1)) * vw, (.2 + .65 * (i * .755 % 1)) * vh));
     koi = arrivals.splice(0, 3).map(create => create());
   }
+  function advance(dt, now, playing) {
+    time += dt;
+    const raw = window.fjordOutput?.sample() ?? null;
+    const f = motion.update(raw, dt, now);
+    listen(f,dt,playing);
+    // Ripples and wavefronts cross the same surface in the shop window and play mode.
+    for (const w of waves) w.t += dt * 1.7;
+    waves = waves.filter(w => w.t < 1);
+    for (const p of sparks) p.t += dt * 1.8;
+    sparks = sparks.filter(p => p.t < 1);
+    for (const r of ripples) r.t += dt * .75;
+    ripples = ripples.filter(r => r.t < 1);
+    if (playing) step(dt); else for (const k of koi) swim(k, dt);
+  }
   let last = 0;
   function loop(now) {
     requestAnimationFrame(loop);
@@ -840,8 +881,7 @@
     last = now;
     if (++frameNo % 15 === 0) relayout();
     if (arrivals.length && frameNo % 2 === 0) koi.push(arrivals.shift()());
-    if (document.body.classList.contains('chill')) step(dt);
-    else for (const k of koi) swim(k, dt);
+    advance(dt, now / 1000, document.body.classList.contains('chill'));
     render();
   }
   addEventListener('resize', relayout);
@@ -855,9 +895,9 @@
   requestAnimationFrame(boot);
   // Pond diagnostics.
   window.beatGame = {
-    step,
+    step: dt => advance(dt,performance.now()/1000,true),
     dragon: () => { rise(); },
-    frame: dt => { step(dt); render(); },
+    frame: dt => { advance(dt,performance.now()/1000,true); render(); },
     fish: () => koi.map(k => ({ x: k.x, y: k.y, a: k.a, len: k.len })),
     textures: () => water ? water.textures() : -1,
     stats: () => ({ source, quality, bands: BANDS.map(b => +b.n.toFixed(2)), mode: 'fish', theme, fish: koi.length, casts, caught, lost, rod: rod.state, species: known(), period: +period.toFixed(2), beats, dragons, food: food.length, ripples: ripples.length, drops: drops.length,

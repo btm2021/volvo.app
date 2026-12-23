@@ -19,7 +19,7 @@
         '../music/rhythm.js':'../music/native-player.js?v=2',
         '../music/android-output.js':null,
         '../music/player.js':null,
-        'apps/symphony/game.js':'apps/symphony/game.js?v=shared-2',
+        'apps/symphony/game.js':'apps/symphony/game.js?v=motion-3',
       };
       scripts=scripts.map(src=>{
         const path=src.split('?')[0];
@@ -42,7 +42,7 @@
     document.write(css.map(href=>'<link rel="stylesheet" href="'+href+'">').join('')+
       '<body>'+html+scripts.map(script).join(''));
   }};
-  const revision='rhythm-2-'+(nativeMusic?'shared-1-':'')+(query.get('v')||'3');
+  const revision='motion-3-'+(nativeMusic?'shared-1-':'')+(query.get('v')||'3');
   document.write(script('apps/'+id+'/app.js?v='+encodeURIComponent(id==='aquarium'?'ravine-2-'+revision:id==='snake'?'silk-1-'+revision:revision)));
 })();
 </script>

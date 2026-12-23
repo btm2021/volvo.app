@@ -6,9 +6,10 @@ window.createBandResonance = function () {
   const gaps = [.48, .54, .34];
   return {
     levels, accents, hits, live: false,
-    read(seconds) {
+    read(seconds, providedFrame) {
       const dt = Math.max(0, Math.min(.1, seconds));
-      const frame = window.fjordOutput?.sample();
+      // A caller sharing the raw frame with Music Motion must not consume the beat twice.
+      const frame = arguments.length > 1 ? providedFrame : window.fjordOutput?.sample();
       const raw = frame && [frame.bass, frame.mid, frame.high];
       const valid = raw && raw.every(Number.isFinite);
       this.live = !!valid && raw.some(v => v > .012);

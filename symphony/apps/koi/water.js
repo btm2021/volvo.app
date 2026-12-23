@@ -29,11 +29,15 @@ window.koiWater = canvas => {
     }`);
   const WATER = program(
     'attribute vec2 aPos;varying vec2 v;void main(){v=aPos*.5+.5;gl_Position=vec4(aPos,0.,1.);}',
-    HEAD + `varying vec2 v;uniform sampler2D uScene,uCaustic;uniform vec2 uRes;uniform float uTime,uUnit,uBeat,uKick,uMid,uHigh;uniform vec3 uSky,uLight;uniform vec4 uRip[${MAX}];
+    HEAD + `varying vec2 v;uniform sampler2D uScene,uCaustic;uniform vec2 uRes,uOrigin;uniform float uTime,uUnit,uBeat,uKick,uMid,uHigh,uFlow;uniform vec3 uSky,uLight;uniform vec4 uRip[${MAX}];
     void main(){
       vec2 p=vec2(v.x,1.-v.y)*uRes;
       vec2 off=vec2(sin(p.y*.022+uTime*.9)+sin((p.x+p.y)*.013-uTime*.7),cos(p.x*.019-uTime*.8)+sin((p.x-p.y)*.016+uTime*.6))*1.5*uUnit;
-      off-=(p-uRes*.5)*uKick*.014;
+      vec2 stream=vec2(sin(p.y*.009+uFlow),cos(p.x*.008-uFlow));
+      off+=stream*(uMid*4.2)*uUnit;
+      vec2 delta=(p-uOrigin*uRes)/max(1.,min(uRes.x,uRes.y));
+      float lens=max(0.,1.-length(delta)*2.8);
+      off-=delta*lens*uKick*14.*uUnit;
       float crest=0.;
       for(int i=0;i<${MAX};i++){
         vec4 r=uRip[i];
@@ -44,9 +48,12 @@ window.koiWater = canvas => {
       }
       vec3 col=texture2D(uScene,v+vec2(off.x,-off.y)/uRes).rgb;
       vec2 c=(p+off*3.)/(300.*uUnit);
-      float web=min(texture2D(uCaustic,c+uTime*vec2(.022,.014)).r,texture2D(uCaustic,c*1.27+uTime*vec2(-.017,.02)).r);
-      col+=mix(uLight,vec3(.25,1.,.7),uMid*.7)*web*(.08+uMid*.2)*(col*2.2+.16);
-      col*=1.+uKick*.2;col+=vec3(.09,.035,0.)*uKick*max(0.,1.-length(v-.5)*1.5);
+      float a=texture2D(uCaustic,c+uTime*vec2(.022,.014)+stream*.033*uMid).r;
+      float b=texture2D(uCaustic,c*1.27+uTime*vec2(-.017,.02)).r;
+      float web=.52*min(a,b)+.48*max(a,b);
+      vec3 caustic=mix(uLight,vec3(.49,.98,.80),uMid*.55);
+      col+=caustic*web*(.12+.49*uKick+.29*uMid)*(col*1.38+.32);
+      col+=vec3(.17,.11,.035)*lens*uKick*(.22+.78*web);
       vec2 q=(p-uRes*vec2(.86,.04))/max(uRes.x,uRes.y);
       float sky=max(0.,1.-length(q)*1.35);
       float swell=sin(p.x*.011+uTime*.5+sin(p.y*.017-uTime*.4)*2.)*sin(p.y*.009-uTime*.3);
@@ -120,7 +127,7 @@ window.koiWater = canvas => {
     rip.fill(0);
     o.ripples.slice(-MAX).forEach((r, i) => rip.set(r, i * 4));
     gl.uniform4fv(u.uRip, rip);
-    gl.uniform2f(u.uRes, w, h); gl.uniform1f(u.uTime, o.time); gl.uniform1f(u.uUnit, o.unit); gl.uniform1f(u.uBeat, o.beat); gl.uniform1f(u.uKick, o.kick); gl.uniform1f(u.uMid, o.mid); gl.uniform1f(u.uHigh, o.high);
+    gl.uniform2f(u.uRes, w, h); gl.uniform1f(u.uTime, o.time); gl.uniform1f(u.uUnit, o.unit); gl.uniform1f(u.uBeat, o.beat); gl.uniform1f(u.uKick, o.kick); gl.uniform1f(u.uMid, o.mid); gl.uniform1f(u.uHigh, o.high);gl.uniform1f(u.uFlow,o.flow);gl.uniform2f(u.uOrigin,o.origin.x,o.origin.y);
     gl.uniform3fv(u.uSky, o.sky); gl.uniform3fv(u.uLight, o.light);
     gl.uniform1i(u.uScene, 0); gl.uniform1i(u.uCaustic, 1);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texture(caustics, 'tile'));

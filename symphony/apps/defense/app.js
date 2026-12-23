@@ -21,5 +21,5 @@ beatFeel.app({
 <button id="again" class="primary"></button><button id="changeMode">Đổi chế độ</button><button id="wipe">Xóa tiến trình</button></div></section>
 <section id="deck" hidden></section>`,
   scripts:['../music/ui.js?v=4','../music/rhythm.js?v=8','../music/android-output.js?v=4','../deck.js?v=2',
-    'beat-motion.js?v=1','band-resonance.js?v=1','apps/defense/atlas.js?v=1','apps/defense/game.js?v=8','../music/player.js?v=11']
+    'music-motion-engine.js?v=1','beat-motion.js?v=1','band-resonance.js?v=2','apps/defense/atlas.js?v=1','apps/defense/game.js?v=motion1','../music/player.js?v=11']
 });

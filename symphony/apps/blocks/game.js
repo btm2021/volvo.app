@@ -4,6 +4,9 @@
 (() => {
   const $ = id => document.getElementById(id);
   const canvas = $('gameCanvas'), ctx = canvas.getContext('2d');
+  const engine=window.FjordMusicMotion.create(),sound=engine.frame;
+  const hammerTime=new Float32Array(6).fill(2),hammerWeight=new Float32Array(6),columnLevel=new Float32Array(10);
+  let stamp=0,pressPhase=0;
 
   $('welcomeOverlay').style.background = 'linear-gradient(transparent 25%,#060c18e6 75%)';
 
@@ -63,7 +66,7 @@
   let clearing = [], fall = new Float32Array(ROWS), sparks = [], streaks = [], rings = [];
   let banner = '', bannerSub = '', bannerTime = 0, flash = 0, flashHue = 190;
   let time = 0, sinceDrop = 0, sinceBeat = 9, wave = 9, energy = 0, bass = 0, mid = 0, high = 0, frameNo = 0;
-  const history = new Float32Array(72), peaks = new Float32Array(26);
+  const history = new Float32Array(72), peaks = new Float32Array(40);
   let histHead = 0, histClock = 0;
 
   const emptyRow = () => Array(COLS).fill(null);
@@ -222,7 +225,7 @@
     fall.fill(1);
   }
   function burst(x, y, hue, n, force = 1) {
-    for (let i = 0; i < n && sparks.length < 200; i++)
+    for (let i = 0; i < n && sparks.length < 64; i++)
       sparks.push({ x, y, vx: rand(-7, 7) * force, vy: rand(-9, 4) * force, life: rand(.35, 1), hue });
   }
   function drop() {
@@ -284,18 +287,26 @@
   }
 
   // ---------- music ----------
-  function listen(dt) {
-    // Read exactly once per frame: the beat flag is consumed by the read.
-    const s = window.rhythm?.sample() || {};
-    const pulse = s.pulse || 0;
-    const ease = (old, v) => old + (v - old) * Math.min(1, dt * (v > old ? 20 : 5));
-    bass = ease(bass, s.bass ?? pulse);
-    mid = ease(mid, s.mid ?? pulse * .7);
-    high = ease(high, s.high ?? pulse * pulse);
-    energy += ((s.level ?? pulse) - energy) * Math.min(1, dt * 1.6);
-    sinceBeat += dt;
-    if (s.beat) { wave = 0; sinceBeat = 0; }
-    return !!s.beat;
+  function listen(dt,now) {
+    // Native/widget supplies one measured frame to both the artwork and AI.
+    // A silent browser keeps ordinary timed gravity, not a synthesized beat.
+    const f=engine.update(window.fjordOutput?.sample(),dt,now);
+    bass=f.bass;mid=f.mid;high=f.high;energy=f.energy;
+    sinceBeat+=dt;
+    pressPhase=(pressPhase+dt*(1.75*mid+.56*energy))%TAU;
+    for(let i=0;i<hammerTime.length;i++)hammerTime[i]+=dt;
+    if(f.beat){
+      hammerTime[stamp]=0;hammerWeight[stamp]=f.beatStrength;stamp=(stamp+1)%hammerTime.length;
+      wave=sinceBeat=0;
+    }
+    for(let col=0;col<COLS;col++){
+      // Four real bins drive each column of crystal on new hosts. On older ones
+      // use three broad sections, never a clock or invented frequency samples.
+      const b=f.detail?.bands,i=col*4;
+      columnLevel[col]=b?.length===40 ? .55*Math.max(b[i],b[i+1],b[i+2],b[i+3])+.1125*(b[i]+b[i+1]+b[i+2]+b[i+3])
+        : col<3?bass:col<7?mid:high;
+    }
+    return f.beat;
   }
 
   // ---------- simulation ----------
@@ -320,11 +331,11 @@
       drop();
     }
   }
-  function step(dt) {
+  function step(dt,now=performance.now()/1000) {
     time += dt; wave += dt * 2.8; sinceDrop += dt;
     bannerTime = Math.max(0, bannerTime - dt);
     flash = Math.max(0, flash - dt * 1.5);
-    const beat = listen(dt);
+    const beat = listen(dt,now);
     histClock += dt;
     if (histClock > .09) {
       histClock = 0;
@@ -370,8 +381,9 @@
     const cinema = document.body.classList.contains('cinema');
     const head = document.querySelector('header').getBoundingClientRect();
     const top = cinema ? 8 : Math.max(8, head.bottom);
-    const bottom = vh - 8;
-    return { y: top, h: Math.max(160, bottom - top) };
+    const deck=$('deck'),dt=!cinema&&document.body.classList.contains('chill')&&!deck.hidden?deck.getBoundingClientRect().top:0;
+    const bottom=Math.min(vh-8,dt>top+96?dt-6:vh-8);
+    return { y: top, h: Math.max(96, bottom - top) };
   }
   function measure() {
     const a = area(), minSide = clamp(vw * .2, 80, 190);
@@ -386,12 +398,12 @@
     return [c, g];
   }
   function relayout() {
-    dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    dpr = Math.min(window.devicePixelRatio || 1,1.45,Math.sqrt(1400000/Math.max(1,canvas.clientWidth*canvas.clientHeight)));
     if (vw !== canvas.clientWidth || vh !== canvas.clientHeight) {
       vw = canvas.clientWidth; vh = canvas.clientHeight;
       canvas.width = Math.floor(vw * dpr); canvas.height = Math.floor(vh * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      stars = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), s: rand(.6, 2), p: rand(0, 7) }));
+      stars = Array.from({ length: 42 }, () => ({ x: Math.random(), y: Math.random(), s: rand(.6, 2), p: rand(0, 7) }));
     }
     const m = measure(), changed = m.cell !== cell || !wellLayer;
     cell = m.cell; wx = m.x; wy = m.y;
@@ -422,6 +434,11 @@
       grad.addColorStop(.3, `hsla(${hue},${sat}%,70%,.45)`);
       grad.addColorStop(1, `hsla(${hue},${sat}%,55%,0)`);
       g.fillStyle = grad; g.fillRect(pad, pad, size, size);
+      // The cut side and the polished facet share a real, solid tile footprint.
+      g.fillStyle='rgba(12,24,46,.48)';g.beginPath();g.moveTo(pad*1.4,cell*.48);
+      g.lineTo(cell*.49,cell*.31);g.lineTo(cell*.78,cell*.52);g.lineTo(cell*.53,cell-pad*1.25);g.closePath();g.fill();
+      g.strokeStyle='rgba(255,239,206,.60)';g.lineWidth=Math.max(.7,cell*.037);g.beginPath();g.moveTo(pad*1.6,cell*.47);
+      g.lineTo(cell*.49,cell*.31);g.lineTo(cell*.78,cell*.52);g.stroke();
       return c;
     });
     const W = cell * COLS, H = cell * (ROWS - HIDDEN);
@@ -454,25 +471,50 @@
     ctx.drawImage(glow(hue), x - w / 2, y - h / 2, w, h);
     ctx.globalAlpha = 1;
   }
-  // Spectrum shape along f = 0 (bass) .. 1 (high); idles gently in silence.
-  function band(f, i) {
-    const v = f < .5 ? bass + (mid - bass) * f * 2 : mid + (high - mid) * (f - .5) * 2;
-    const wobble = .45 + .55 * Math.abs(Math.sin(time * (2.2 + (i * 1.7) % 3) + i * 2.3));
-    return clamp(v * wobble * 1.1 + .07 + .05 * Math.sin(time * 1.4 + i * .55), 0, 1);
+  function band(f) {
+    const b=sound.detail?.bands;
+    return b?b[clamp(Math.round(f*39),0,39)]:f<.34?bass:f<.67?mid:high;
+  }
+  // The chamber is a ten-tine instrument: each hit sends a pressure front up
+  // the well. Lines bend with individual spectral columns but solids don't move.
+  function pressure(W,H){
+    const live=energy>.009||sound.pulse>.012;
+    if(!live && !hammerTime.some(t=>t<.82))return;
+    ctx.save();ctx.beginPath();ctx.rect(wx+1,wy,W-2,H);ctx.clip();ctx.lineCap='round';
+    for(let i=0;i<hammerTime.length;i++){
+      const t=hammerTime[i]/.82;if(t>=1)continue;
+      const power=hammerWeight[i],bottom=wy+H*(1-t);
+      ctx.strokeStyle='#ffe0ac';ctx.lineWidth=.9+2.8*(1-t)*power;
+      ctx.globalAlpha=(1-t)*(.20+.65*power);ctx.beginPath();
+      for(let k=0;k<=COLS;k++){
+        const u=k/COLS,y=bottom+Math.sin(Math.PI*u)*cell*(.45+mid*(1.45+.7*Math.sin(pressPhase))+.8*columnLevel[Math.min(9,k)]);
+        if(!k)ctx.moveTo(wx,y);else ctx.lineTo(wx+W*u,y);
+      }
+      ctx.stroke();
+    }
+    if(live){
+      ctx.strokeStyle='#a5e0d2';ctx.lineWidth=Math.max(.8,cell*.045);
+      for(let k=0;k<COLS;k++){const val=columnLevel[k];if(val<.022)continue;
+        const x=wx+(k+.5)*cell,l=cell*(.27+1.36*val),bend=mid*cell*.32;
+        ctx.globalAlpha=Math.min(.75,.12+val*.81);ctx.beginPath();
+        ctx.moveTo(x-l*.27,wy+H-1);ctx.quadraticCurveTo(x+bend,wy+H-l*.57,x,wy+H-l);ctx.stroke();
+      }
+    }
+    ctx.restore();
   }
   const mix = (pal, f) => Math.round((pal[0] + (pal[1] - pal[0]) * f) / 5) * 5;
   function spectrum(pal) {
-    const n = peaks.length, H = cell * (ROWS - HIDDEN), h = H / n;
+    const n=sound.detail?40:3,H=cell*(ROWS-HIDDEN),h=H/n;
     for (let i = 0; i < n; i++) {
       const v = band(i / (n - 1), i), y = wy + H - (i + 1) * h + h * .2;
-      const len = 3 + v * (specW - 3), far = 3 + peaks[i] * (specW - 3);
+      const len = 3 + v * (specW - 3), far = 3 + peaks[Math.round(i/(n-1)*(peaks.length-1))] * (specW - 3);
       ctx.fillStyle = `hsl(${mix(pal, i / n)},85%,${55 + v * 20}%)`;
       ctx.globalAlpha = .35 + .6 * v;
-      ctx.fillRect(wx - 9 - len, y, len, h * .6);
-      ctx.fillRect(wx + cell * COLS + 9, y, len, h * .6);
+      const strip=Math.min(h*.6,cell*(n===3?.65:.28));
+      ctx.fillRect(wx-9-len,y,len,strip);ctx.fillRect(wx+cell*COLS+9,y,len,strip);
       ctx.globalAlpha = .8;
-      ctx.fillRect(wx - 11 - far, y, 2, h * .6);
-      ctx.fillRect(wx + cell * COLS + 9 + far, y, 2, h * .6);
+      ctx.fillRect(wx - 11 - far, y, 2, strip);
+      ctx.fillRect(wx + cell * COLS + 9 + far, y, 2, strip);
     }
     ctx.globalAlpha = 1;
   }
@@ -497,6 +539,13 @@
         if (row[x + 1]?.p === c.p && board[y + 1]?.[x]?.p === c.p && board[y + 1][x + 1]?.p === c.p)
           ctx.fillRect(px + cell * .7, py + cell * .7, cell * .6, cell * .6);
         tile(c.h, px, py);
+        const reflection=columnLevel[x]*.69+(sound.shimmer*.32)*((x+y)%3===0);
+        if(reflection>.035){
+          // The bevel catches its own frequency, not a sine-driven fake meter.
+          ctx.globalAlpha=Math.min(.78,reflection);ctx.strokeStyle='#f9f4d3';ctx.lineWidth=Math.max(1,cell*.075);
+          ctx.beginPath();ctx.moveTo(px+cell*.14,py+cell*.46);
+          ctx.lineTo(px+cell*.49,py+cell*(.31-.15*mid));ctx.lineTo(px+cell*.8,py+cell*.50);ctx.stroke();ctx.globalAlpha=1;
+        }
         const lit = going ? .85 : Math.max((c.lit || 0) * .6, ripple * .26 * (.4 + bass));
         if (lit > .02) {
           ctx.globalAlpha = lit; ctx.fillStyle = '#fff';
@@ -531,6 +580,10 @@
       if (s.cells.some(k => k[0] === cx && k[1] === cy + 1)) ctx.fillRect(px + cell * .2, py + cell - pad - .5, cell * .6, pad * 2 + 1);
       if (piece.kind === 1 && !cx && !cy) ctx.fillRect(px + cell * .7, py + cell * .7, cell * .6, cell * .6);
       tile(piece.kind, px, py);
+      const val=columnLevel[piece.x+cx]||0;
+      ctx.strokeStyle='#ffe5ae';ctx.globalAlpha=.20+.54*Math.min(1,sound.pulse+.5*val);
+      ctx.lineWidth=Math.max(1,cell*(.04+.065*sound.pulse));ctx.beginPath();
+      ctx.moveTo(px+cell*.17,py+cell*.45);ctx.lineTo(px+cell*.48,py+cell*(.31-.13*mid));ctx.lineTo(px+cell*.78,py+cell*.48);ctx.stroke();ctx.globalAlpha=1;
     }
   }
   function card(x, y, w, h) {
@@ -628,10 +681,10 @@
     ctx.fillStyle = '#060b16'; ctx.fillRect(0, 0, vw, vh);
     ctx.globalCompositeOperation = 'lighter';
     light(mix(pal, 0), vw * .5, wy + H, vw * 1.6, H * (.55 + .7 * bass), .1 + .4 * bass);
-    light(mix(pal, 1), vw * (.5 + .34 * Math.sin(time * .13)), wy + H * .25, vw * 1.1, H * .9, .06 + .24 * mid);
+    light(mix(pal, 1), vw * (.5 + .26 * Math.sin(pressPhase)), wy + H * .25, vw * 1.1, H * .9, .06 + .24 * mid);
     if (flash > 0) {
-      light(flashHue, vw / 2, wy + H * .6, vw * 2, vh * 1.3, flash);
-      for (const y of clearing) light(flashHue, vw / 2, at(0, y + .5)[1], vw * 1.6, cell * 3.5, flash);
+      // Confine the clear accent to the completed rows, not a full-screen flash.
+      for (const y of clearing) light(flashHue, vw / 2, at(0, y + .5)[1], W*1.2, cell*2.2, flash*.66);
     }
     ctx.fillStyle = '#cfe6ff';
     for (const s of stars) {
@@ -646,7 +699,7 @@
     ctx.lineWidth = 1.5 + 2 * bass; ctx.globalAlpha = .3 + .65 * bass;
     round(ctx, wx - 4, wy - 4, W + 8, H + 8, 14); ctx.stroke();
     ctx.globalAlpha = 1;
-    spectrum(pal);
+    pressure(W,H);spectrum(pal);
 
     ctx.globalCompositeOperation = 'lighter';
     for (const s of streaks) {
@@ -696,7 +749,7 @@
       const m = measure();
       if (vw !== canvas.clientWidth || vh !== canvas.clientHeight || m.cell !== cell || Math.abs(m.y - wy) > 2) relayout();
     }
-    step(dt);
+    step(dt,now/1000);
     render();
   }
   addEventListener('resize', relayout);

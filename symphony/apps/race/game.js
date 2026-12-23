@@ -62,7 +62,10 @@
   let car = { lane: 1, x: laneX(1), vx: 0, v: 40, braking: 0, spin: 0, crash: 0, safe: 0, think: .8, cool: 0 };
   let traffic = [], sparks = [], works = [], toast = { text: '', t: 0, hue: 170 };
   let bass=0,mid=0,high=0,energy=0,flash=0,wave=999,boost=0,boostTotal=4.5,shake=0;
-  const audio=window.createBandResonance();
+  const engine=window.FjordMusicMotion.create(), sound=engine.frame, rules=window.createBandResonance();
+  const softMotion=matchMedia('(prefers-reduced-motion: reduce)');
+  const echoes=Array.from({length:7},()=>({start:-Infinity,power:0}));
+  let echoHead=0,visualNow=0,lastFlash=-Infinity;
   let lastDown=-Infinity,previousDown=-Infinity,triggeredAt=-Infinity,lastTap=-Infinity,bufferedAt=-Infinity;
   let beatSpan=.66,windowEnd=-Infinity,gear=1,chain=0,guard=0,freeShiftAt=-Infinity;
   let signalAt=-Infinity,measuredKickAt=-Infinity,shiftLive=false,offerHigh=false,offerMid=false,uiState='';
@@ -125,21 +128,32 @@
     bufferedAt=time;
     if(triggeredAt!==lastDown)advice('Chờ chân số sáng theo tiếng trống.');
   }
-  function listen(dt){
-    audio.read(dt); // One real three-band packet. Missing data never becomes simulated bass.
-    [bass,mid,high]=audio.levels;
-    energy+=((.46*bass+.36*mid+.18*high)-energy)*Math.min(1,dt*2.4);
-    flash=Math.max(0,flash-dt*4);fwCool-=dt;guard=Math.max(0,guard-dt);
-    if(audio.live)signalAt=time;
-    if(audio.live&&audio.hits[0])measuredKickAt=time;
+  function readSpectrum(dt,now){
+    const raw=window.fjordOutput?.sample()??null; // One consumable kick, shared with both layers.
+    engine.update(raw,dt,now);rules.read(dt,raw);
+    visualNow=now;bass=sound.bass;mid=sound.mid;high=sound.high;energy=sound.energy;
+    flash=sound.pulse;
+    if(sound.beat){
+      lastFlash=now;beats=sound.sequence%64;
+      const wavelet=echoes[echoHead];echoHead=(echoHead+1)%echoes.length;
+      wavelet.start=now;wavelet.power=sound.beatStrength;
+    }
+    wave=(now-lastFlash)*260;
+  }
+  function listen(dt,now){
+    readSpectrum(dt,now);
+    fwCool-=dt;guard=Math.max(0,guard-dt);
+    if(rules.live)signalAt=time;
+    if(rules.hits[0])measuredKickAt=time;
     // A sustained ambient track with no actual kicks remains playable in free gear.
     // Brief rests between genuine kicks do not cancel an offered shift prematurely.
     shiftLive=time-signalAt<.74&&time-measuredKickAt<2.1;
     if(!shiftLive){windowEnd=bufferedAt=-Infinity;chain=0;}
     if(bufferedAt!==-Infinity&&time-bufferedAt>.11){bufferedAt=-Infinity;early++;if(triggeredAt!==lastDown){chain=0;advice('Hụt nhịp. Chờ tiếng trống sau.');}}
-    if(audio.live&&audio.hits[0]){
-      flash=1;wave=0;beats=(beats+1)%64;
-      if(fwCool<=0&&(energy>.5||beats%6===0)){firework();fwCool=energy>.65?.45:1.1;}
+    if(sound.beat&&fwCool<=0&&!softMotion.matches&&(energy>.5||beats%6===0)){
+      firework();fwCool=energy>.65?.45:1.1;
+    }
+    if(rules.hits[0]){
       if(inRace&&!playerOpen&&!car.crash&&boost<=0){
         // The actual inter-kick interval sets the judgement window. If an offered window
         // expires without a shift, the three-hit chain breaks; offline play requires no taps.
@@ -147,7 +161,7 @@
         previousDown=lastDown;lastDown=time;
         const gap=lastDown-previousDown;if(gap>=.32&&gap<1.6)beatSpan+=(gap-beatSpan)*.35;
         windowEnd=time+clamp(.67*beatSpan,.32,.57);
-        offerHigh=high>mid*.97&&high>bass*.55;offerMid=!offerHigh&&mid>bass*.62;
+        offerHigh=sound.rawHigh>sound.rawMid*.97&&sound.rawHigh>sound.rawBass*.55;offerMid=!offerHigh&&sound.rawMid>sound.rawBass*.62;
         if(autoShift||(!document.body.classList.contains('cinema')&&time-bufferedAt<=.11))completeShift();
       }
     }
@@ -318,15 +332,14 @@
   }
 
   // ---------- simulation ----------
-  function step(dt) {
+  function step(dt,now=performance.now()/1000) {
     time += dt;
-    listen(dt);
+    listen(dt,now);
     extend();
     drive(dt);
     const moved = car.v * dt;
     dist += moved;
     onDist = (onDist + moved + 28 * dt) % 1e6;
-    wave += dt * 260;
     shake = Math.max(0, shake - dt * 2);
     toast.t = Math.max(0, toast.t - dt);
     curveT -= dt;
@@ -609,6 +622,44 @@
     ctx.globalCompositeOperation = 'source-over';
   }
 
+  // Instead of a dashboard EQ, the acoustic field is built into the road itself.
+  // Each actual kick starts an outbound marker; later kicks don't erase earlier ones.
+  // When supplied by the bridge, exact FFT40 bins map to independent roadside blades.
+  const railPalette=['#5eeacb','#9da8ff','#ffcc95'],binEdges=[0,11,26,40],coarse=[0,0,0];
+  function acousticRoad(){
+    if(!sound.valid)return;
+    const quiet=softMotion.matches;
+    for(const r of echoes){
+      const age=(visualNow-r.start)/.81;
+      if(age<0||age>=1)continue;
+      const z=quiet?ZP+9:ZP+2+188*age,alpha=r.power*(1-age);
+      ctx.strokeStyle='#a2f4df';ctx.globalAlpha=alpha*(quiet?.28:.78);
+      ctx.lineWidth=Math.min(6,1+focal*.18/z);
+      const ax=PX(-EDGE,z),bx=PX(EDGE,z),yy=PY(.05,z),cx=PX(0,z+1);
+      ctx.beginPath();ctx.moveTo(ax,yy);ctx.lineTo(cx,PY(.05,z+1.3));ctx.lineTo(bx,yy);ctx.stroke();
+    }
+    const detail=sound.detail?.bands;
+    coarse[0]=bass;coarse[1]=mid;coarse[2]=high;
+    const values=detail||coarse,len=values.length;
+    // Group both sides into three paths, not forty glow textures.
+    for(let k=0;k<3;k++){
+      const first=detail?binEdges[k]:k,end=detail?binEdges[k+1]:k+1;
+      ctx.strokeStyle=railPalette[k];ctx.globalAlpha=.34+Math.min(.46,sound.energy*.35+sound.shimmer*.24);
+      ctx.lineWidth=quiet?1.2:1.55;ctx.beginPath();
+      for(let i=first;i<end;i++){
+        const a=values[i];if(a<.008)continue;
+        const f=len===3?(i+.5)/3:i/39, z=ZP+4+120*f*f;
+        const height=.035+a*(quiet?1.05:2.95),span=.12+(quiet?.16:.48)*mid;
+        for(let side=-1;side<=1;side+=2){
+          const x=side*(EDGE+.52),base=PY(.04,z),tipY=PY(height,z);
+          ctx.moveTo(PX(x,z),base);ctx.lineTo(PX(x+side*span,z),tipY);
+          if(k===2&&sound.shimmer>.055){ctx.lineTo(PX(x+side*(span+.18),z),tipY);}
+        }
+      }
+      ctx.stroke();
+    }
+    ctx.globalAlpha=1;
+  }
   // Box turned by yaw around its middle; only the faces towards the camera are drawn.
   function box(cx, cz, halfW, halfL, y0, y1, yaw, colors, topW = 1, topL = 1, shiftL = 0) {
     const co = Math.cos(yaw), si = Math.sin(yaw);
@@ -637,7 +688,8 @@
     const fog = mine ? 1 : clamp((FAR - rel) / 50, 0, 1) * clamp((z - 2) / 8, .35, 1);
     if (!fog) return;
     ctx.globalCompositeOperation = 'lighter';
-    if (mine) light(172, PX(x, cz), PY(0, cz), focal * (5.6 + 2 * bass) / cz, focal * 3 / cz, .5 + .5 * bass);
+    if(mine)light(172,PX(x,cz),PY(0,cz),focal*(5.6+2*bass+(softMotion.matches?1:3.8)*sound.pulse)/cz,
+      focal*(3+sound.bassLift*3)/cz,.44+.38*bass+.18*sound.pulse);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = mine && car.safe && Math.sin(time * 22) > 0 ? .45 : fog;
     poly('#02030888', [x - hw - .25, 0, Math.max(2, z - .3), x + hw + .25, 0, Math.max(2, z - .3), x + hw + .25, 0, z + k.len + .3, x - hw - .25, 0, z + k.len + .3]);
@@ -930,6 +982,7 @@
     shy = shake ? rand(-7, 7) * shake : Math.sin(time * 31) * clamp(car.v - 55, 0, 40) * .02;
     background();
     road();
+    acousticRoad();
     world();
     effects();
     hud();
@@ -944,11 +997,14 @@
     if(++frameNo%20===0){
       const a=area();if(vw!==canvas.clientWidth||vh!==canvas.clientHeight||Math.abs(a.h-field.h)>2||Math.abs(a.y-field.y)>2)relayout();
     }
-    if(!playerOpen){step(dt);render();}
+    // While the shared music panel is open, keep the race simulation frozen but
+    // still show the measured light field; transport never changes hands.
+    if(playerOpen)readSpectrum(dt,now/1000);else step(dt,now/1000);
+    render();
     schedule();
   }
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden){cancelAnimationFrame(queued);queued=0;last=0;cancelTiming();chain=0;}else schedule();
+    if(document.hidden){cancelAnimationFrame(queued);queued=0;last=0;cancelTiming();for(const r of echoes)r.start=-Infinity;lastFlash=-Infinity;chain=0;}else schedule();
   });
   addEventListener('resize',relayout);
   addEventListener('load',()=>{

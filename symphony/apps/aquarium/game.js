@@ -3,7 +3,7 @@
 (() => {
   'use strict';
   const $ = name => document.getElementById(name);
-  const canvas = $('gameCanvas'), ctx = canvas.getContext('2d'), music = window.createBandResonance();
+  const canvas = $('gameCanvas'), ctx = canvas.getContext('2d'), motion = window.FjordMusicMotion.create(), sound = motion.frame;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const atlas = new Image(); atlas.decoding = 'async';
   const CELL = 156, rows = [0,136,300], heights = [68,82,152], tau = Math.PI*2;
@@ -12,7 +12,11 @@
   let rand = 34123;
   const noise = () => (rand=(Math.imul(rand,1664525)+1013904223)>>>0)/4294967296;
   let W=1,H=1,unit=1,clock=0,walk=0,shoalPhase=0,angelPhase=0;
-  let running=false,request=0,next=0,last=0,lastFeed=-10,cloud=0,ripple=-1,pearlClock=2;
+  let running=false,request=0,next=0,last=0,lastFeed=-10,cloud=0,pearlClock=2,airRest=0;
+  // Each observed onset gets its own moving front. Reuse the pool at any tempo;
+  // neither fish behaviour nor bubble emission can suppress the first bright frame.
+  const fronts=Array.from({length:4},()=>({t:1,amp:0,side:0}));
+  let frontSlot=0;
   let surface,pearl,pausedNotes=false;
 
   // SVG geometry, tail poses and fish facing directions have already been rendered offline.
@@ -79,21 +83,26 @@
       bit.t=0;bit.p=noise()*tau;n++;
     }
   }
-  function step(dt){
-    music.read(dt); // Sole FFT read this frame; no BPM-clock stand-in.
-    const low=music.levels[0],mid=music.levels[1],high=music.levels[2], damper=reduced.matches?.45:1;
+  function step(dt,now){
+    const raw=window.fjordOutput?.sample();
+    motion.update(raw,dt,now); // Same shared motion frame for fish, light and air.
+    const mid=sound.mid,high=sound.high,damper=reduced.matches?.45:1;
     clock+=dt;walk+=dt*damper;
-    if(music.hits[0])ripple=0;
-    if(ripple>=0){ripple+=dt*.77;if(ripple>1)ripple=-1}
-    const highHit=music.hits[2];
+    for(const wave of fronts)wave.t=Math.min(1,wave.t+dt/.82);
+    if(sound.beat){
+      const wave=fronts[frontSlot];wave.t=0;wave.amp=sound.beatStrength;
+      wave.side=(frontSlot%2)*2-1;frontSlot=(frontSlot+1)%fronts.length;
+    }
+    airRest=Math.max(0,airRest-dt); // Pool emission only; surface glints see every attack.
+    const highHit=sound.highAttack>.065 && !airRest;
     pearlClock-=dt*(.6+.55*high);
     if(pearlClock<=0){bubble(.72+(noise()-.5)*.23,.73+noise()*.055,false);pearlClock=1.45+noise()*1.4}
     if(highHit){
-      const x=.51+noise()*.37;
+      airRest=.23;const x=.51+noise()*.37;
       for(let i=0;i<(reduced.matches?2:4);i++)bubble(x+(noise()-.5)*.06,.67+noise()*.08,true);
     }
     for(const b of air)if(b.on){
-      b.t+=dt;b.y-=dt*(.042+.018*b.s+(b.hot?.021:0));b.x+=Math.sin(b.p+b.t*2.1)*dt*.0035;
+      b.t+=dt;b.y-=dt*(.042+.018*b.s+(b.hot?.021+.04*high:0));b.x+=Math.sin(b.p+b.t*2.1)*dt*.0035;
       if(b.y<.055||b.t>10)b.on=false;
     }
     feeding=false;
@@ -103,7 +112,7 @@
     }
     // A steady mid band genuinely changes group spacing, speed and depth. A kick adds
     // short acceleration without making the ornamental fish dart around the frame.
-    const drive=music.accents[0],squeeze=1-.54*mid;
+    const drive=sound.pulse,squeeze=1-.57*mid;
     cloud=glide(cloud,mid,dt,3.3);
     shoalPhase+=dt*(.173+.105*mid+.115*drive)*damper;
     angelPhase+=dt*(.075+.025*mid)*damper;
@@ -120,34 +129,57 @@
         if(dd<dmin){dmin=dd;aim=b}
       }
       if(aim){tx=aim.x;ty=aim.y;if(dmin<.016*.016)aim.on=false}
-      const kx=k===2?.64:1.45;
+      const kx=k===2?.64:1.45+.34*mid;
       f.vx=glide(f.vx,clamp((tx-f.x)*kx,-.19,.19),dt,aim?5:2.5);
       f.vy=glide(f.vy,clamp((ty-f.y)*kx,-.15,.15),dt,2.7);
       f.x=clamp(f.x+dt*f.vx,.045,.955);f.y=clamp(f.y+dt*f.vy,.10,.87);
       if(Math.abs(f.vx)>.006&&Math.sign(f.vx)!==f.face){f.face=Math.sign(f.vx);f.turn=.52}
       f.turn=Math.min(1,f.turn+dt*1.4);
-      f.tail=(f.tail+dt*(k===2?4.2:7.2)*(1+Math.abs(f.vx)*5+.7*drive)*damper)%6;
+      f.tail=(f.tail+dt*(k===2?4.2:7.2)*(1+Math.abs(f.vx)*5+.88*drive+.40*mid)*damper)%6;
     }
   }
   function paint(){
     if(!ctx)return;
     ctx.clearRect(0,0,W,H);
-    const lo=music.levels[0],hi=music.levels[2];
+    const lo=sound.bass,mi=sound.mid,hi=sound.high,soft=reduced.matches?.46:1;
     if(surface){
-      if(lo>.012||hi>.035){
-        ctx.globalAlpha=Math.min(.56,.39*lo+.24*hi)*(reduced.matches?.48:1);
-        ctx.drawImage(surface,W*(.06+.035*Math.sin(walk*.58)),H*.035,W*.78,H*.16);
+      // Shallow-water light moves continuously with lows. Each kick starts lit at
+      // t=0, then slides across the rock face; no half-second swell before impact.
+      if(lo>.012||hi>.025||sound.pulse>.015){
+        ctx.globalAlpha=Math.min(.57,.30*lo+.15*hi+.26*sound.pulse)*soft;
+        ctx.drawImage(surface,W*(.055+.030*Math.sin(walk*.55)),H*(.025+.023*lo),W*.82,H*(.135+.073*lo));
       }
-      if(ripple>=0||lo>.025){
-        const a=ripple<0?0:Math.sin(Math.PI*ripple);
-        ctx.globalAlpha=Math.min(.78,.35*lo+.62*a)*(reduced.matches?.45:1);
-        ctx.drawImage(surface,W*(.03+(ripple<0?0:ripple*.23)),H*(.50+(ripple<0?0:ripple*.15)),W*.69,H*.18);
+      for(const w of fronts)if(w.t<1){
+        const u=w.t,q=1-u,side=w.side;
+        ctx.globalAlpha=(.30+.45*w.amp)*q*q*soft;
+        const offset=(side<0?.34:.10)+side*(.12*u);
+        ctx.drawImage(surface,W*offset,H*(.41+.23*u),W*(.42+.19*u),H*(.12+.07*u));
+      }
+      // Seven slivers in the surface, never a synthetic 40-column equalizer.
+      // With a detailed stream each uses distinct measured bins, bass to treble.
+      if(hi+sound.shimmer>.035 || sound.detail){
+        const bins=sound.detail?.bands;
+        ctx.lineCap='round';ctx.lineWidth=Math.max(.8,unit*.0018);
+        ctx.strokeStyle='#d8f3d9';
+        for(let i=0;i<7;i++){
+          const v=bins?bins[3+i*6]:hi,w=(.64*v+.46*sound.shimmer)*soft;
+          if(w<.025)continue;
+          const x=W*(.13+i*.106+.019*Math.sin(walk*.9+i)),y=H*(.12+.026*Math.sin(i*2+walk*.46));
+          const len=W*(.012+.048*v);
+          ctx.globalAlpha=Math.min(.52,w*.56);ctx.beginPath();ctx.moveTo(x,y);
+          ctx.quadraticCurveTo(x+len*.48,y-H*(.003+.010*v),x+len,y-H*.002);ctx.stroke();
+        }
       }
     }
     if(atlas.complete&&atlas.naturalWidth){
       for(const f of fish){
-        const k=f.kind, sh=heights[k], x=f.x*W,y=f.y*H;
-        const len=Math.min(.235*W,unit*f.len), wide=len*f.turn;
+        const k=f.kind,sh=heights[k],len=Math.min(.235*W,unit*f.len);
+        // A tiny synchronized tail-kick is visible before the slow school steering
+        // catches up. Fish silhouettes stay anchored in the water, not on a HUD.
+        const flick=soft*sound.pulse*(k===2?.48:1)*(.74+.20*Math.sin(f.seed));
+        const x=f.x*W+f.face*len*.10*flick;
+        const y=f.y*H-len*(.050*flick+.020*mi*Math.sin(f.seed));
+        const wide=len*f.turn*(1+.045*flick);
         ctx.globalAlpha=Math.min(1,f.depth);
         ctx.drawImage(atlas,(f.tail|0)*CELL,rows[k]+(f.face<0?sh:0),CELL,sh,
           x-wide*.5,y-len*sh/CELL*.5,wide,len*sh/CELL);
@@ -155,7 +187,8 @@
     }
     if(pearl)for(const b of air)if(b.on){
       const r=Math.max(3,unit*.010*b.s)*(b.hot?1.16:1);
-      ctx.globalAlpha=(b.hot?.86:.53)*Math.min(1,b.t*4,Math.max(0,(b.y-.05)*13));
+      ctx.globalAlpha=Math.min(1,(b.hot?.78:.46)+soft*(.18*hi+.22*sound.shimmer))*
+        Math.min(1,b.t*4,Math.max(0,(b.y-.05)*13));
       ctx.drawImage(pearl,b.x*W-r/2,b.y*H-r/2,r,r);
     }
     ctx.globalAlpha=1;
@@ -176,7 +209,7 @@
       const cadence=reduced.matches?18:30, interval=1000/cadence;
       const dt=last?Math.min(.10,(now-last)/1000):1/cadence;
       next=next?next+Math.max(1,Math.floor((now-next)/interval)+1)*interval:now+interval;
-      last=now;step(dt);paint();
+      last=now;step(dt,now/1000);paint();
     }
     request=requestAnimationFrame(tick);
   }

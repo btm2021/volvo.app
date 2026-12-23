@@ -162,16 +162,23 @@
   const add = n => { score = cap(score + Math.round(n * mult)); };
 
   // ---------- music ----------
-  const motion = window.createBeatMotion(), spectrum=window.createBandResonance();
+  const music=window.FjordMusicMotion.create(), sound=music.frame;
+  const motion=window.createBeatMotion(), spectrum=window.createBandResonance();
+  const crest=new Float32Array(40); // Points on the printed sea, not physics.
+  const crestX=Float32Array.from(crest,(_,i)=>32+306*i/(crest.length-1));
+  let swellPhase=0;
   function listen(dt) {
-    // The bands and the transient flags belong to the same measured frame.
-    spectrum.read(dt);
+    // A reward has a cooldown; the art must never wait for it. Both receive
+    // the exact same native packet (including the consumable kick flag).
+    const t=performance.now(),raw=window.fjordOutput?.sample() ?? null;
+    music.update(raw,dt,t/1000);
+    spectrum.read(dt,raw);
+    if(sound.active) swellPhase=(swellPhase+dt*sound.mid*4)%(Math.PI*2);
     [bass,mid,high]=spectrum.levels;
     level=.5*bass+.35*mid+.15*high;
     energy += (level - energy) * Math.min(1, dt * 1.8);
     slow += (energy - slow) * Math.min(1, dt * .12);
     sinceBeat = Math.min(9, sinceBeat + dt);
-    const t=performance.now();
     motion.update(dt,bass,mid,high,spectrum.hits.some(Boolean));
     if (!spectrum.live) { noteSide=-1;noteUsed=true; }
     if (motion.hit) {
@@ -622,7 +629,7 @@ function coast(c, variant) {
   }
   c.restore();
 }
-function enamel(c,x,y,r,hue,level,hit){
+function enamel(c,x,y,r,hue,level,hit,midTwist,treble){
   c.save(); c.translate(x,y);
   c.fillStyle='#04111fcc';disc(c,0,4,r+3);
   c.fillStyle='#e9d8ad';disc(c,0,0,r+1);
@@ -630,16 +637,17 @@ function enamel(c,x,y,r,hue,level,hit){
   c.fillStyle='hsl('+hue+',83%,'+(48+15*level+20*hit)+'%)';disc(c,0,0,r*.81);
   c.fillStyle='#071e2d';disc(c,0,0,r*.56);
   c.strokeStyle='#fff2cf';c.lineWidth=1.4;
+  c.rotate(midTwist);
   for(let i=0;i<12;i++){c.rotate(Math.PI/6);line(c,0,-r*.65,0,-r*.76)}
   c.rotate(Math.PI/4);c.fillStyle='#fff0ca';
-  const s=r*(.42+.13*level);c.fillRect(-s/2,-s/2,s,s);
+  const s=r*(.38+.21*level+.19*treble);c.fillRect(-s/2,-s/2,s,s);
   c.restore();
 }
-function steel(c,x,y,r){
+function steel(c,x,y,r,treble=0){
   const g=c.createLinearGradient(x,y-r,x,y+r);
   for(const [p,v] of [[0,'#fff'],[.32,'#c5ecff'],[.49,'#537291'],[.51,'#071325'],[.83,'#6f9db7'],[1,'#fff8cb']])g.addColorStop(p,v);
   c.fillStyle=g;disc(c,x,y,r);c.strokeStyle='#fff';c.lineWidth=1;ring(c,x,y,r);
-  c.fillStyle='#fff';disc(c,x-r*.32,y-r*.46,r*.23);
+  c.fillStyle='#fff';disc(c,x+r*(treble*.51-.32),y-r*.46,r*(.23+.12*treble));
 }
   function paintLayer() {
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5), k = view.s * dpr;
@@ -684,8 +692,54 @@ function steel(c,x,y,r){
     }
   }
 
+  // The original cabinet has a hand-printed seascape. Animate its central
+  // breaker rather than placing an analyzer over it. The chrome, flippers
+  // and hit geometry stay fixed and are painted above the water.
+  function drawBreaker() {
+    const f=sound;
+    if(f.energy<.014 && f.pulse<.015 && !f.detail)return;
+    const detail=f.detail?.bands, n=crest.length;
+    const body=Math.min(1,f.energy*1.45+f.pulse*.25);
+    for(let i=0;i<n;i++){
+      const u=i/(n-1), arch=Math.sin(u*Math.PI);
+      const bend=Math.sin(u*7.8+swellPhase)*(5+29*f.mid);
+      // 2.0.5 maps each measured frequency to one patch of the water. On
+      // older builds we use the three broad envelopes only, no synthetic bins.
+      const local=detail?Math.sqrt(detail[i])*22:0;
+      crest[i]=436+20*u+arch*(bend-10*f.bass-33*f.pulse-local);
+    }
+    ctx.save();ctx.globalCompositeOperation='source-over';ctx.lineJoin='round';
+    for(let row=2;row>=0;row--){
+      const off=8*row,h=3+body*(7-row);
+      ctx.beginPath();ctx.moveTo(crestX[0],crest[0]+off);
+      for(let i=1;i<n;i++)ctx.lineTo(crestX[i],crest[i]+off);
+      for(let i=n-1;i>=0;i--)ctx.lineTo(crestX[i],crest[i]+off+h);
+      ctx.closePath();ctx.fillStyle='rgba(9,44,60,'+(body*(.28+.10*row))+')';ctx.fill();
+      ctx.beginPath();ctx.moveTo(crestX[0],crest[0]+off);for(let i=1;i<n;i++)ctx.lineTo(crestX[i],crest[i]+off);
+      ctx.lineWidth=row?1.2:1.5+f.bass*1.2;
+      ctx.strokeStyle='hsla('+table.hues[row?1:2]+',66%,'+(row?64:78)+'%,'+(body*(row ? .39 : .73))+')';ctx.stroke();
+    }
+    if(f.high>.035){
+      ctx.lineWidth=1+f.shimmer;ctx.strokeStyle='rgba(255,247,212,'+Math.min(.67,f.high*.78+f.shimmer*.20)+')';
+      ctx.beginPath();
+      if(detail) {
+        for(let i=21;i<n-1;i++){
+          if(detail[i]<.035)continue;
+          const lift=3+Math.sqrt(detail[i])*12;
+          ctx.moveTo(crestX[i],crest[i]-lift);ctx.lineTo(crestX[i]+3+6*detail[i],crest[i]-lift-1);
+        }
+      } else {
+        // One broad treble glint, not forty guessed frequency magnitudes.
+        for(let i=0;i<6;i++){const j=16+i*3;ctx.moveTo(crestX[j],crest[j]-3-9*f.high);ctx.lineTo(crestX[j]+3+7*f.high,crest[j]-5-9*f.high);}
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawTable() {
     const [h0, h1, h2] = table.hues;
+    drawBreaker();
     ctx.globalCompositeOperation = 'lighter';
     // General lighting along the walls rises with the volume.
     ctx.lineWidth = 7; ctx.strokeStyle = `hsl(${h0},90%,55%)`;
@@ -767,17 +821,19 @@ function steel(c,x,y,r){
       ctx.globalCompositeOperation = 'lighter';
       light(ctx, hue, k.x, k.y, k.r * (3.4 + v * 2), k.r * (3.4 + v * 2), .18 + v * .55 + k.hit * .45);
       ctx.globalCompositeOperation = 'source-over';
-      enamel(ctx,k.x,k.y,r,hue,v,k.hit);
+      const cap=k.band===0?sound.bass:k.band===1?sound.mid:sound.high;
+      enamel(ctx,k.x,k.y,r,hue,cap,k.hit,sound.mid*(k.band%2?-1.15:1.15),sound.shimmer);
       if(flippers.some(f=>f.target===k && called(f)) || balls.some(b=>b.calledTarget===k && b.targetUntil>time)){
         ctx.strokeStyle='#fff5c2';ctx.lineWidth=2.5;ring(ctx,k.x,k.y,r+7);
         for(let j=0;j<4;j++){const a=j*Math.PI/2;line(ctx,k.x+Math.cos(a)*(r+4),k.y+Math.sin(a)*(r+4),k.x+Math.cos(a)*(r+10),k.y+Math.sin(a)*(r+10));}
       }
     }
-    if (kick > 0) {
+    if (kick > 0 || sound.pulse > .04) {
       ctx.lineWidth = 2;
       for (const k of bumpers) {
-        ctx.strokeStyle = `hsla(${table.hues[k.band]},90%,70%,${kick * (k.band === motion.band ? .95 : .32)})`;
-        ring(ctx, k.x, k.y, k.r + 4 + (1 - kick) * (k.band === motion.band ? 68 : 22));
+        const active=k.band===motion.band,p=Math.max(kick*(active?1:.47),sound.pulse*(k.band===0?1:.5));
+        ctx.strokeStyle = `hsla(${table.hues[k.band]},85%,72%,${p*.72})`;
+        ring(ctx,k.x,k.y,k.r+4+(1-p)*(active?55:28));
       }
     }
     // Flippers.
@@ -810,12 +866,13 @@ function steel(c,x,y,r){
         const q = (i + 2) / b.trail.length;
         light(ctx, 205, b.trail[i], b.trail[i + 1], R * 3.6 * q, R * 3.6 * q, q * .4);
       }
-      light(ctx, 190, b.x, b.y, R * (5 + 2 * bass), R * (5 + 2 * bass), .6);
+      const halo=R*(4.5+3.3*sound.bass+4.8*sound.pulse);
+      light(ctx, 190, b.x,b.y,halo,halo,.56+.18*sound.energy);
     }
     for (const p of parts) light(ctx, p.hue, p.x, p.y, 4 + p.life * 14, 4 + p.life * 14, p.life * 1.8);
     ctx.globalCompositeOperation = 'source-over';
     for (const b of balls) {
-      steel(ctx,b.x,b.y,R);
+      steel(ctx,b.x,b.y,R,Math.min(1,.77*sound.high+.40*sound.shimmer));
     }
     ctx.textAlign = 'center'; ctx.font = '800 15px system-ui';
     for (const t of texts) {

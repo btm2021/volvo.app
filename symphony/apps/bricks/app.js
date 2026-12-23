@@ -16,5 +16,5 @@ beatFeel.app({
 </div>
 <section id="deck" hidden></section>
 `,
-  scripts:['../music/ui.js?v=4','../music/rhythm.js?v=8','../music/android-output.js?v=4','../deck.js?v=2','beat-motion.js?v=1','band-resonance.js?v=1','apps/bricks/game.js?v=5','../music/player.js?v=9']
+  scripts:['../music/ui.js?v=4','../music/rhythm.js?v=8','../music/android-output.js?v=4','../deck.js?v=2','music-motion-engine.js?v=1','beat-motion.js?v=1','band-resonance.js?v=2','apps/bricks/game.js?v=motion1','../music/player.js?v=9']
 });

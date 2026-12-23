@@ -102,16 +102,30 @@
   }
 
   // ---------- music ----------
+  // Rendering follows every measured frame. Only the separate scorer is debounced.
+  const music = window.FjordMusicMotion.create(), sound = music.frame;
   const motion = window.createBeatMotion(), spectrum = window.createBandResonance();
+  const overtones = new Float32Array(13); // Maximum rack width, allocated once.
+  let waveStrength = 0;
   function listen(dt) {
-    // One FFT read shared by collisions, prompts, score and drawing. No BPM fallback.
-    spectrum.read(dt);
-    const t=performance.now(), hasFFT=spectrum.live;
+    const t=performance.now(), raw=window.fjordOutput?.sample() ?? null;
+    music.update(raw,dt,t/1000);
+    spectrum.read(dt,raw);
+    const hasFFT=spectrum.live;
+    if (sound.beat) { wave=0; waveStrength=sound.beatStrength; }
+    const bins=sound.detail?.bands;
+    for(let c=0;c<cols;c++) {
+      if(!bins) { overtones[c]=c*3<cols?sound.bass:c*3<cols*2?sound.mid:sound.high; continue; }
+      const lo=Math.floor(c*40/cols),hi=Math.floor((c+1)*40/cols);
+      let peak=0,sum=0;for(let i=lo;i<hi;i++){sum+=bins[i];peak=Math.max(peak,bins[i]);}
+      const amplitude=.45*peak+.55*sum/(hi-lo);
+      overtones[c]=.34*amplitude+.66*Math.sqrt(amplitude);
+    }
     [bass,mid,high]=spectrum.levels;
     if (!hasFFT) { consumed=true; noteBand=-1; }
     energy += ((.5*bass+.35*mid+.15*high) - energy) * Math.min(1, dt*1.6);
     motion.update(dt,bass,mid,high,spectrum.hits.some(Boolean));
-    if (motion.hit) { wave = 0;
+    if (motion.hit) {
       const active=spectrum.hits.map((hit,i)=>hit ? spectrum.levels[i] : -1);
       const band=active.indexOf(Math.max(...active));
       // Keep the prompt playable after the last brick in one lane is gone.
@@ -334,6 +348,28 @@
     ctx.arcTo(x, y, x + w, y, r);
     ctx.closePath();
   }
+  // Three taut strings join the paddle to the physical rack. Mids bend the
+  // ribbons; bass opens their throat. Neither path is a collision surface.
+  function drawStrings(py) {
+    const f=sound;
+    if (f.energy<.014 && f.pulse<.015) return;
+    const w=field.w,h=field.h, top=h*.095;
+    ctx.save();ctx.globalCompositeOperation='lighter';
+    for (let i=0;i<3;i++) {
+      const amount=i===0?f.bass:i===1?f.mid:f.high, side=i===1?-1:1;
+      const x0=paddle.x+(i-1)*paddle.w*.29, x1=w*(i+.5)/3;
+      const bow=(f.mid*.115+f.bassLift*.04)*w*side;
+      const a=x0+(x1-x0)*.3+bow,b=x1-bow*.78;
+      const breadth=(1.1+3.5*amount+4*f.pulse)*Math.min(1.35,w/360);
+      ctx.beginPath();ctx.moveTo(x0,py);
+      ctx.bezierCurveTo(a-breadth,h*.77,b-breadth,h*.50,x1,top);
+      ctx.bezierCurveTo(b+breadth,h*.50,a+breadth,h*.77,x0,py);
+      ctx.fillStyle='hsla('+laneHue[i]+',78%,56%,'+Math.min(.30,.22*amount+.13*f.pulse)+')'; ctx.fill();
+      ctx.beginPath();ctx.moveTo(x0,py);ctx.bezierCurveTo(a,h*.77,b,h*.50,x1,top);
+      ctx.lineWidth=1+amount;ctx.strokeStyle='hsla('+laneHue[i]+',90%,72%,'+(.18*f.energy+.3*amount)+')';ctx.stroke();
+    }
+    ctx.restore();
+  }
   function render() {
     ctx.fillStyle = '#060b16'; ctx.fillRect(0, 0, vw, vh);
     ctx.globalCompositeOperation = 'lighter';
@@ -349,16 +385,16 @@
 
     ctx.save();
     ctx.translate(field.x, field.y);
+    const r=ballR(),py=paddleY();
+    drawStrings(py);
     for (const k of bricks) {
       if (!k.hp && !k.hit) continue;
       const grow = clamp((time - k.born) * 4, 0, 1);
       if (!grow) continue;
       const q = brickRect(k), hue = palette[k.r % palette.length];
       // Each kick sends a ring of light from the bottom row to the top.
-      const ripple = Math.max(0, 1 - Math.abs(wave - (ROWS - k.r) / ROWS) * 5);
-      const shimmer = mid * 9 * Math.sin(time * 3 + k.c * .7 + k.r);
-      const band = Math.floor(k.c * 3 / cols);
-      const lit = 43 + 19 * [bass, mid, high][band] + (band === motion.band ? motion.pulse * 19 : 0) + shimmer + ripple * 26 + k.hit * 35;
+      const ripple = waveStrength*Math.max(0, 1 - Math.abs(wave - (ROWS-1-k.r) / ROWS) * 5);
+      const value=overtones[k.c],lit=42+18*value+ripple*20+k.hit*30;
       const inset = (1 - grow) * q.w / 2;
       ctx.globalAlpha = k.hp ? grow : k.hit;
       ctx.fillStyle = `hsl(${hue},${k.hp ? 72 : 90}%,${clamp(lit, 20, 92)}%)`;
@@ -367,6 +403,17 @@
       ctx.fillStyle = '#ffffff';
       ctx.globalAlpha *= .22;
       ctx.fillRect(q.x + inset + 4, q.y + 2 - ripple * 2, Math.max(0, q.w - inset * 2 - 8), 2);
+      // The cut inside the brick is a pair of angled glass facets. A single
+      // note lights its column, not the whole rack. On v1 this is three lanes.
+      if(k.hp && grow>.90 && value>.015 && q.w>11 && q.h>7) {
+        const x0=q.x+inset+3,x1=q.x+q.w-inset-3,y=q.y+q.h-2-ripple*2;
+        const height=(q.h-5)*Math.min(.95,value*.96+sound.bassLift*.16);
+        const left=k.r%2?height:height*.45, right=k.r%2?height*.45:height;
+        ctx.globalAlpha=grow*(.23+.34*value);ctx.fillStyle='#f2ffff';
+        ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x0,y-left);ctx.lineTo(x1,y-right);ctx.lineTo(x1,y);ctx.closePath();ctx.fill();
+        ctx.globalAlpha=grow*Math.min(.86,.22+.42*value+sound.shimmer*.22);
+        ctx.lineWidth=1.15;ctx.strokeStyle='#efffff';ctx.beginPath();ctx.moveTo(x0,y-left);ctx.lineTo(x1,y-right);ctx.stroke();
+      }
       if (k.hp > 1) {
         ctx.globalAlpha = .75; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.4;
         pill(q.x + 2.5, q.y + 2.5 - ripple * 2, q.w - 5, q.h - 5, 3); ctx.stroke();
@@ -375,7 +422,6 @@
     }
 
     ctx.globalCompositeOperation = 'lighter';
-    const r = ballR(), py = paddleY();
     beams=beams.filter(f=>time-f.born<.22);
     for(const f of beams){const alpha=1-(time-f.born)/.22;
       ctx.lineWidth=f.accent?4:2; ctx.strokeStyle=`hsla(${laneHue[f.lane]},95%,75%,${alpha*.85})`;
@@ -386,7 +432,12 @@
         const f = (i + 2) / b.trail.length;
         light(b.pierce ? 30 : 190, b.trail[i], b.trail[i + 1], r * 4 * f, r * 4 * f, f * .45);
       }
-      light(b.charge && motion.pulse ? [22,164,280][motion.band] : b.pierce ? 30 : 190, b.x, b.y, r * (6 + 4 * bass), r * (6 + 4 * bass), .8);
+      const halo=r*(5+4*sound.bass+5*sound.pulse);
+      light(b.charge && motion.pulse ? laneHue[motion.band] : b.pierce ? 30 : 190, b.x, b.y, halo,halo,.64+.16*sound.high);
+      if(sound.pulse>.035) {
+        ctx.lineWidth=1.4+sound.pulse;ctx.strokeStyle='rgba(181,245,255,'+(sound.pulse*.65)+')';
+        ctx.beginPath();ctx.arc(b.x,b.y,r*(1.3+2*(1-sound.pulse)),0,Math.PI*2);ctx.stroke();
+      }
     }
     for (const p of sparks) light(p.hue, p.x, p.y, 4 + p.life * 12, 4 + p.life * 12, p.life * 1.6);
     light(172, paddle.x, py + 5, paddle.w * 1.7, 46 + 40 * bass, .35 + .45 * bass);

@@ -30,5 +30,5 @@ beatFeel.app({
 <section id="dropOverlay" class="modal opacity-0">Thả nhạc tại đây</section><div id="toast" class="opacity-0"></div>
 <section id="deck" hidden></section>
 `,
-  scripts:['../music/ui.js?v=4','../music/rhythm.js?v=8','../music/android-output.js?v=4','../deck.js?v=2','beat-motion.js?v=1','apps/symphony/flight-score.js?v=1','apps/symphony/game.js?v=13','../music/player.js?v=9']
+  scripts:['../music/ui.js?v=4','../music/rhythm.js?v=8','../music/android-output.js?v=4','../deck.js?v=2','music-motion-engine.js?v=1','beat-motion.js?v=1','apps/symphony/flight-score.js?v=1','apps/symphony/game.js?v=corona1','../music/player.js?v=9']
 });

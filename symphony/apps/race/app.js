@@ -16,5 +16,5 @@ beatFeel.app({
   <p id="raceAdvice" role="status">Xe tự giữ làn; bạn điều khiển hộp số.</p>
 </section>
 <section id="deck" hidden></section>`,
-  scripts:['../music/ui.js?v=4','../music/rhythm.js?v=8','../music/android-output.js?v=4','../deck.js?v=2','band-resonance.js?v=1','apps/race/game.js?v=paddles1','../music/player.js?v=9']
+  scripts:['../music/ui.js?v=4','../music/rhythm.js?v=8','../music/android-output.js?v=4','../deck.js?v=2','music-motion-engine.js?v=1','band-resonance.js?v=2','apps/race/game.js?v=motion2','../music/player.js?v=9']
 });

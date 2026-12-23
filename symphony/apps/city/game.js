@@ -16,12 +16,16 @@
   const districts=[['Bờ sông','#122d42','#76c8c4'],['Phố cảng','#352d4c','#f3a572'],['Vườn đêm','#18383c','#8cd4a0']];
   const tones=['#52e4d0','#ffa67c','#daa2ff'];
   const btns=[$('ctLeft'),$('ctRight')], reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  const audio=window.createBandResonance(), band=audio.levels;
+  const engine=window.FjordMusicMotion.create(), sound=engine.frame, rules=window.createBandResonance(), band=new Float32Array(3);
+  // Presentation always sees every measured attack. Six simultaneously travelling
+  // fronts are bounded; dispatch alone has a deliberately slower action cadence.
+  const fronts=Array.from({length:6},()=>({start:-Infinity,power:0,side:0}));
+  let visualNow=0,frontCursor=0,playKick=false;
   let W=1,H=1,D=1, horizon=0, near=0, clock=0, lastFrame=0, raf=0;
   let active=false, paused=false, automatic=false, music=false, live=false;
   let round=0, delivered=0, score=0, combo=0, record=0, lastTarget=-1;
   let paths=[], dest=0, chosen=-1, locked=false, progress=0, waiting=false, dwell=0;
-  let peak=0,shock=0,lastHUD=0,driveReserve=0,releaseWait=0;
+  let lastHUD=0,driveReserve=0,releaseWait=0;
   let riders=0,door=-1,openUntil=0,lastDoor=-Infinity,lastKick=-Infinity,beatSpan=.64;
   const doorNames=['âm trung','âm cao'];
   function clearSignal(){door=-1;openUntil=0;lastDoor=-Infinity;lastKick=-Infinity;releaseWait=0;driveReserve=0;}
@@ -106,19 +110,25 @@
     if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();dispatch(Number(e.key==='ArrowRight'));}
   });
   // The FFT bridge returns nothing when unavailable. Raw BPM timers never open doors.
-  function listen(dt){
-    audio.read(dt);
-    const prev=live;live=audio.live;
-    peak=Math.max(0,peak-dt*2.6);shock=Math.max(0,shock-dt*1.7);
-    if(!paused&&!music&&live&&audio.hits[0]){
+  function listen(dt,now){
+    const raw=window.fjordOutput?.sample()??null;
+    engine.update(raw,dt,now);rules.read(dt,raw);
+    visualNow=now;band[0]=sound.bass;band[1]=sound.mid;band[2]=sound.high;
+    const prev=live;live=sound.active;
+    if(sound.beat){
+      const r=fronts[frontCursor];frontCursor=(frontCursor+1)%fronts.length;
+      r.start=now;r.power=sound.beatStrength;r.side=chosen<0?0:chosen?1:-1;
+    }
+    playKick=!paused&&!music&&rules.hits[0];
+    if(playKick){
       const gap=clock-lastKick;if(gap>=.32&&gap<=1.6)beatSpan=lerp(beatSpan,gap,.33);
-      lastKick=clock;peak=shock=1;
+      lastKick=clock;
       if(!waiting&&dwell<=0)driveReserve=Math.min(.11,driveReserve+.026+.023*band[0]);
       if(locked&&chosen===dest&&dwell<=0&&riders<3&&clock-lastDoor>=.58){
         // One real downbeat admits one passenger. The timbre at that moment selects the door;
         // changing the song changes the actual sequence of inputs, not only their colour.
         if(door<0||clock>openUntil){
-          const midWeight=band[1]+.13*audio.accents[1],highWeight=band[2]+.13*audio.accents[2];
+          const midWeight=sound.rawMid+.13*sound.midAttack,highWeight=sound.rawHigh+.13*sound.highAttack;
           door=highWeight>midWeight*.89?1:0;
           lastDoor=clock;openUntil=clock+clamp(beatSpan*.85,.48,.78);
           if(automatic)board(door);
@@ -145,7 +155,7 @@
       }
       // A pulsing track releases the switch on its next actual kick. A sparse/silent track
       // coasts through instead of inventing a beat or indefinitely trapping the train.
-      if(live&&clock-lastKick<1.65&&!audio.hits[0]&&releaseWait<Math.min(1.5,beatSpan*1.8)){
+      if(live&&clock-lastKick<1.65&&!playKick&&releaseWait<Math.min(1.5,beatSpan*1.8)){
         if(!releaseWait)message('Đã đặt ghi · Chờ tiếng trống mở đường.');
         releaseWait+=dt;progress=GATE;return;
       }
@@ -187,12 +197,15 @@
     for(let i=-1;i<n+1;i++){const x=i*W/n,w=W/n-2,h=(.10+.22*hash(i+32))*horizon;ctx.fillStyle='#183447';ctx.fillRect(x,horizon-h,w,h);if(i%4===0)line(x+w*.67,horizon-h,x+w*.67,horizon-h-9,'#2e565b',2);}
     const count=Math.min(26,Math.max(10,Math.round(W/38))), gap=4;
     for(let i=0;i<count;i++){
-      const b=i%3,w=W/count-gap,x=i*W/count+gap/2,ht=(.12+.30*hash(i+92))*horizon,y=horizon-ht;
+      const detail=sound.detail?.bands,first=Math.floor(i*40/count),end=Math.floor((i+1)*40/count);
+      const b=detail?(first<10?0:first<26?1:2):i%3;
+      let level=band[b];if(detail){level=0;for(let n=first;n<end;n++)level+=detail[n];level/=Math.max(1,end-first);}
+      const w=W/count-gap,x=i*W/count+gap/2,ht=(.12+.30*hash(i+92))*horizon,y=horizon-ht;
       ctx.fillStyle='#0f2535';ctx.fillRect(x,y,w,ht+1);
       const brick=Math.max(4,Math.min(9,w*.16)), rows=Math.max(2,Math.floor(ht/brick));
-      const lit=Math.round(rows*(.06+band[b]*.94)),c=tones[b];
+      const lit=Math.round(rows*(.06+level*.94)),c=tones[b];
       for(let j=0;j<rows;j++){ctx.fillStyle=j<lit?c:'#315166';ctx.globalAlpha=j<lit?.78:.68;const yy=horizon-(j+1)*brick+1, ww=(w-9)/3;for(let k=0;k<3;k++)ctx.fillRect(x+3+k*(ww+1),yy,Math.max(1,ww),brick*.48);}
-      ctx.globalAlpha=1;ctx.fillStyle=c;ctx.fillRect(x,y,w,1+2*band[b]);
+      ctx.globalAlpha=1;ctx.fillStyle=c;ctx.fillRect(x,y,w,1+2*level);
     }
     line(0,horizon,W,horizon,'#a9ead785',1.8);
   }
@@ -203,6 +216,25 @@
       const x=W*n+(reduced.matches?0:4*Math.sin(clock*.42+i)),len=(3+hash(i+80)*10)*(1+band[i%3]*1.7);
       ctx.globalAlpha=.22+band[i%3]*.36;line(x-len,y,x+len,y,tones[i%3],1+hash(i+2));
     }ctx.globalAlpha=1;
+  }
+  // A real suspension bridge sits behind the viaduct: cable tension is the mid
+  // envelope, pin lights follow the upper transients. Never displace the switch or hitboxes.
+  function lanternBridge(){
+    const left=W*.025,right=W*.975,y=horizon+2;
+    const rise=clamp(horizon*.12,11,43),sag=rise*(.51+.45*sound.mid);
+    const a=left+(right-left)*.19,b=left+(right-left)*.81,span=b-a;
+    ctx.strokeStyle='#a7cfc666';ctx.lineWidth=1.6;ctx.beginPath();
+    ctx.moveTo(left,y);ctx.lineTo(a,y-rise);ctx.quadraticCurveTo((a+b)/2,y-rise+2*sag,b,y-rise);ctx.lineTo(right,y);ctx.stroke();
+    line(a,y-rise-3,a,y+4,'#698d92',2);line(b,y-rise-3,b,y+4,'#698d92',2);
+    const bins=sound.detail?.bands;
+    for(let i=0;i<=14;i++){
+      const t=i/14,x=a+t*span,top=y-rise+4*sag*t*(1-t);
+      line(x,top,x,y,'#829fa455',1);
+      const actual=bins?bins[25+i]:sound.high;
+      ctx.globalAlpha=.3+.6*actual;ctx.fillStyle='#ffde9b';
+      const sz=1.55+actual*2+sound.shimmer*(reduced.matches?.45:1.6);ctx.fillRect(x-sz*.5,top-sz*.5,sz,sz);
+    }
+    ctx.globalAlpha=1;
   }
   // Camera looks down onto a Y-shaped viaduct. Both rails share one physical trunk.
   function pos(s,side){
@@ -227,7 +259,19 @@
       for(const offset of [-gauge,gauge])rail(a,b,side,offset,selected?color:'#597a85',selected?2.6:1.3);
     }
     const junction=pos(GATE,0);circ(junction.x+gauge+9,junction.y,4,locked?'#ffac70':chosen<0?'#869ba1':'#a8f7bf');
-    if(shock>0&&!reduced.matches){const p=pos(1-shock,chosen===-1?0:chosen?1:-1);ctx.globalAlpha=shock*.76;line(p.x-gauge*p.scale,p.y,p.x+gauge*p.scale,p.y,tones[0],4);ctx.globalAlpha=1;}
+    // A front races to BOTH stations if no branch is selected. Colour and geometry
+    // respond even when waiting for a choice or when the boarding buttons are on cooldown.
+    if(sound.valid)for(const r of fronts){
+      const age=(visualNow-r.start)/.80;if(age<0||age>=1)continue;
+      const q=reduced.matches?GATE:age,amplitude=r.power*(1-age)*(reduced.matches?.55:1);
+      const from=q>GATE&&r.side===0?-1:r.side,to=q>GATE&&r.side===0?1:r.side;
+      for(let side=from;side<=to;side+=(from===to?1:2)){
+        const p=pos(q,side),half=gauge*p.scale*(1.26+amplitude*.42);
+        ctx.globalAlpha=.64*amplitude;line(p.x-half,p.y,p.x+half,p.y,'#69f7d7',3+5*amplitude);
+        ctx.globalAlpha=.92*amplitude;line(p.x-half,p.y,p.x+half,p.y,'#fff9ce',1.6);
+      }
+    }
+    ctx.globalAlpha=1;
     for(let i=0;i<2;i++) depot(i);
   }
   function depot(i){
@@ -242,7 +286,8 @@
     const side=chosen===-1?0:chosen?1:-1, p=pos(progress,side), ahead=pos(progress+.015,side), behind=pos(progress-.015,side);
     const angle=Math.atan2(ahead.x-behind.x,behind.y-ahead.y);
     const size=clamp(W/390,.77,1.55)*(.72+.48*p.scale);
-    ctx.save();ctx.translate(p.x,p.y);ctx.rotate(angle);ctx.scale(size,size);
+    ctx.save();ctx.translate(p.x,p.y-(reduced.matches?0:2.6*sound.pulse));ctx.rotate(angle);ctx.scale(size,size);
+    if(sound.pulse>.02){ctx.globalAlpha=(reduced.matches?.20:.5)*sound.pulse;circ(0,0,18+10*sound.pulse,'#aaffda');ctx.globalAlpha=1;}
     // Amber articulated carriage with overhead pantograph and a lit front cab.
     poly([[-10,21],[10,21],[11,-19],[7,-27],[-7,-27],[-11,-19]],'#0d1a24');
     poly([[-9,18],[9,18],[9,-18],[5.5,-24],[-5.5,-24],[-9,-18]],'#ffc478','#ffe7a3',1);
@@ -264,15 +309,15 @@
     }
   }
   function render(dt){
-    sky();river();route();train();readout();
+    sky();river();lanternBridge();route();train();readout();
     for(let i=dust.length-1;i>=0;i--){const v=dust[i];v.t-=dt;if(v.t<=0){dust.splice(i,1);continue;}v.x+=v.dx*dt;v.y+=v.dy*dt;ctx.globalAlpha=clamp(v.t*2);ctx.fillStyle='#ffe8b5';ctx.fillRect(v.x,v.y,2,2);}ctx.globalAlpha=1;
   }
   function frame(now){
     raf=0;if(!active||document.hidden)return;
     const dt=lastFrame?Math.min(.055,Math.max(0,(now-lastFrame)/1000)):0;lastFrame=now;clock+=dt;
-    listen(dt);step(dt);render(dt);schedule();
+    listen(dt,now/1000);step(dt);render(dt);schedule();
   }
   function schedule(){if(!raf&&active&&!document.hidden)raf=requestAnimationFrame(frame);}
-  document.addEventListener('visibilitychange',()=>{lastFrame=0;if(document.hidden){cancelAnimationFrame(raf);raf=0;peak=shock=0;clearSignal();band.fill(0);if(active)drawHUD();}else schedule();});
+  document.addEventListener('visibilitychange',()=>{lastFrame=0;if(document.hidden){cancelAnimationFrame(raf);raf=0;for(const r of fronts)r.start=-Infinity;clearSignal();band.fill(0);if(active)drawHUD();}else schedule();});
   measure();
 })();

@@ -57,6 +57,15 @@ function fmtTime(s) {
 let audioCtx = null, analyser = null, masterGain = null, freqData = null, fileSrc = null;
 let isPlaying = false, audioMode = 'synth', synthTimer = null, synthStep = 0, synthStart = 0;
 const audio = { bass: 0, mid: 0, treble: 0, peak: 0.42, beat: false, lastBeat: 0, measured:false };
+const orchestra=window.FjordMusicMotion.create(),spectral=orchestra.frame;
+const localSpectrum={bass:0,mid:0,high:0,beat:false,detail:{bands:new Float32Array(40),energy:0}};
+function acceptSpectrum(source,dt,nowMs){
+    // Read once: the game receives original amplitudes, the scene gets envelopes
+    // and transients, and both come from exactly the same audio sample.
+    const f=orchestra.update(source,dt,nowMs*.001);
+    audio.measured=f.valid;audio.bass=f.rawBass;audio.mid=f.rawMid;audio.treble=f.rawHigh;
+    audio.beat=f.beat&&audio.bass>.04;if(audio.beat)audio.lastBeat=nowMs;
+}
 
 function initAudio() {
     if (!audioCtx) {
@@ -134,41 +143,34 @@ function startChillMode() {
     hideWelcome();
     showBanner();
 }
-function updateAudio(nowMs) {
-    if (audioMode === 'cloud') {
-        // Both native and widget offer one consumable sample. BPM/transport isn't spectrum.
-        const frame = window.fjordOutput?.sample();
-        audio.measured = !!(frame && Number.isFinite(frame.bass) && Number.isFinite(frame.mid) && Number.isFinite(frame.high));
-        const level = v => Math.max(0,Math.min(1,v));
-        audio.bass = audio.measured ? level(frame.bass) : 0;
-        audio.mid = audio.measured ? level(frame.mid) : 0;
-        audio.treble = audio.measured ? level(frame.high) : 0;
-        audio.beat = audio.measured && !!frame.beat && audio.bass > .04;
-        if (audio.beat) audio.lastBeat = nowMs;
-        return;
+function updateAudio(nowMs,dt) {
+    if(audioMode==='cloud'){
+        acceptSpectrum(window.fjordOutput?.sample(),dt,nowMs);return;
     }
     if (!analyser || !freqData || !isPlaying) {
-        audio.measured = false; audio.bass *= 0.9; audio.mid *= 0.9; audio.treble *= 0.9; audio.beat = false; return;
+        acceptSpectrum(null,dt,nowMs);return;
     }
-    audio.measured = true;
+    // Standalone only: synth or a user-selected file was started explicitly.
     analyser.getByteFrequencyData(freqData);
     const hzPerBin = (audioCtx.sampleRate / 2) / freqData.length;
-    let b = 0, bc = 0, m = 0, mc = 0, tr = 0, tc = 0;
+    let b=0,bc=0,m=0,mc=0,tr=0,tc=0,sum=0;
+    const bins=localSpectrum.detail.bands;bins.fill(0);
     for (let i = 0; i < freqData.length; i++) {
-        const hz = i * hzPerBin, v = freqData[i] / 255;
+        const hz=i*hzPerBin,v=freqData[i]/255,k=Math.min(39,Math.floor(i*40/freqData.length));
+        bins[k]=Math.max(bins[k],v);sum+=v*v;
         if (hz >= 20 && hz <= 150) { b += v; bc++; }
         else if (hz > 150 && hz <= 2000) { m += v; mc++; }
         else if (hz > 2000) { tr += v; tc++; }
     }
     const rb = bc ? b / bc : 0, rm = mc ? m / mc : 0, rt = tc ? tr / tc : 0;
     const bassRise = rb - audio.bass;
-    audio.bass = audio.bass * 0.5 + rb * 0.5;
-    audio.mid = audio.mid * 0.56 + rm * 0.44;
-    audio.treble = audio.treble * 0.45 + rt * 0.55;
-    audio.peak = Math.max(audio.peak * 0.992, audio.bass);
-    if (bassRise > .05 && rb > Math.max(0.24, audio.peak * 0.80) && nowMs - audio.lastBeat > 220) {
-        audio.beat = true; audio.lastBeat = nowMs;
-    } else audio.beat = false;
+    localSpectrum.bass=audio.bass*.5+rb*.5;
+    localSpectrum.mid=audio.mid*.56+rm*.44;
+    localSpectrum.high=audio.treble*.45+rt*.55;
+    localSpectrum.detail.energy=Math.sqrt(sum/freqData.length);
+    audio.peak=Math.max(audio.peak*.992,localSpectrum.bass);
+    localSpectrum.beat=bassRise>.05&&rb>Math.max(.24,audio.peak*.80)&&nowMs-audio.lastBeat>220;
+    acceptSpectrum(localSpectrum,dt,nowMs);
 
     ui.eq1.style.height = `${Math.max(20, Math.min(100, audio.bass * 135))}%`;
     ui.eq2.style.height = `${Math.max(20, Math.min(100, audio.mid * 145))}%`;
@@ -621,7 +623,10 @@ ui.redeployBtn.onclick = resetRun;
    ===================================================================== */
 let lastTime = performance.now(), spawnTimer = 0;
 
+// The legacy tempo lock still sets safe gameplay pace; it does not gate the visuals.
 const motion = window.createBeatMotion();
+const flareLife=new Float32Array(7).fill(2),flarePower=new Float32Array(7);
+let flareSlot=0,coronaTurn=0;
 const flight=window.createFlightScore();
 const ROUTES=[
     {name:'KHIÊN',color:'#ffbe79',hue:31},
@@ -651,7 +656,10 @@ function collectNote(note,chain,x,y){
 }
 let nextHud=0;
 function update(rawDt, nowMs) {
-    updateAudio(nowMs);
+    updateAudio(nowMs,rawDt);
+    for(let i=0;i<flareLife.length;i++)flareLife[i]+=rawDt;
+    if(spectral.beat){flareLife[flareSlot]=0;flarePower[flareSlot]=spectral.beatStrength;flareSlot=(flareSlot+1)%flareLife.length}
+    coronaTurn=(coronaTurn+rawDt*(1.5*spectral.mid+.45*spectral.energy))%(Math.PI*2);
     motion.update(rawDt,audio.bass,audio.mid,audio.treble,audio.beat);
     if (hitStop > 0) { hitStop -= rawDt; return; }
     if (gameState === 'upgrading') {
@@ -924,6 +932,47 @@ function paintSky(){
     }
     ctx.drawImage(sky,-16,-16,width+32,height+32);
 }
+// A spectral orbit sits behind the traffic. Each real band cuts a different
+// part of the ring; fallback uses three broad sectors, never invented bins.
+const coronaCos=Float32Array.from({length:41},(_,i)=>Math.cos(-Math.PI*.5+i*Math.PI/20));
+const coronaSin=Float32Array.from({length:41},(_,i)=>Math.sin(-Math.PI*.5+i*Math.PI/20));
+function paintCorona(){
+    const f=spectral,d=f.detail?.bands,cx=width*(.5+.038*Math.sin(coronaTurn)*f.mid),cy=height*.235;
+    const rx=Math.min(width*.41,height*.49),ry=rx*(.20+.16*f.bass);
+    const tilt=-.15+f.mid*.29*Math.sin(coronaTurn+.7),aa=Math.cos(tilt),bb=Math.sin(tilt);
+    const short=Math.max(8,ry*.65);
+    ctx.save();ctx.translate(cx,cy);ctx.transform(aa,bb,-bb,aa,0,0);
+    ctx.strokeStyle='#b2b8dc';ctx.globalAlpha=.20+.25*f.energy;ctx.lineWidth=1.1;ctx.beginPath();
+    ctx.ellipse(0,0,rx,Math.max(1,ry),0,0,Math.PI*2);ctx.stroke();
+    for(let g=0;g<3;g++){
+        const from=g===0?0:g===1?13:27,to=g===0?13:g===1?27:40;
+        ctx.strokeStyle=['#ffbd80','#8de5df','#d2b5ff'][g];
+        const broad=g===0?f.bass:g===1?f.mid:f.high;
+        ctx.globalAlpha=.21+.49*broad;ctx.lineWidth=.8+.9*broad;ctx.beginPath();
+        for(let i=from;i<=to;i++){
+            const sample=d?d[i%40]:broad;
+            const radial=1+.12*sample+.06*f.pulse,dx=coronaCos[i],dy=coronaSin[i];
+            const x=rx*dx*radial,y=ry*dy*radial-sample*short;
+            if(i===from)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+        }
+        ctx.stroke();
+        if(d||broad>.02){
+            ctx.globalAlpha=.17+.45*broad;ctx.lineWidth=1.3;ctx.beginPath();
+            // Fine corona teeth exist for real bins only, otherwise one sail per band.
+            for(let i=d?from:(from+to)>>1;i<to;i+=d?1:50){
+                const val=d?d[i]:broad,dx=coronaCos[i],dy=coronaSin[i];if(val<.025)continue;
+                ctx.moveTo(rx*dx,ry*dy);ctx.lineTo(rx*dx*(1+.12*val),ry*dy*(1+.12*val)-val*short);
+            }ctx.stroke();
+        }
+    }
+    for(let i=0;i<flareLife.length;i++){
+        const t=flareLife[i]/.88;if(t>=1)continue;
+        const scale=.42+t*1.36,p=flarePower[i];ctx.globalAlpha=(1-t)*(1-t)*(.24+.50*p);
+        ctx.strokeStyle=i%2?'#ffd5a3':'#9ee6ed';ctx.lineWidth=1+(1-t)*2.1*p;
+        ctx.beginPath();ctx.ellipse(0,0,Math.max(1,rx*scale),Math.max(1,ry*scale),0,0,Math.PI*2);ctx.stroke();
+    }
+    ctx.restore();
+}
 function paintFlight(){
     const manual=audioMode==='cloud'&&!autoPilot;
     if(!manual&&!flight.signal&&!flight.notes.length)return;
@@ -957,7 +1006,7 @@ function render(nowMs) {
     ctx.save();
     if (shake > 0.2) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
 
-    paintSky();
+    paintSky();paintCorona();
 
     // 2. Subtle bass-reactive perspective grid
     ctx.save();
@@ -987,19 +1036,19 @@ function render(nowMs) {
             }
             ctx.closePath();
         }
-        const ag = ctx.createLinearGradient(-a.r, -a.r, a.r, a.r);
-        ag.addColorStop(0, `hsla(${hue}, 30%, 22%, 0.42)`); ag.addColorStop(1, 'rgba(6, 10, 22, 0.55)');
-        ctx.fillStyle = ag; ctx.fill();
+        ctx.fillStyle='rgba(32,43,65,.52)';ctx.fill();
         ctx.strokeStyle = `hsla(${hue}, 65%, 70%, 0.14)`; ctx.lineWidth = 1.2; ctx.stroke();
         ctx.restore();
     }
 
     // 4. Parallax starfield
-    for (const s of stars) {
-        const al = Math.min(1, 0.22 + s.layer * 0.24 + Math.sin(sec * 2.5 + s.phase) * 0.14 + audio.treble * 0.3);
-        ctx.fillStyle = `rgba(226,238,255,${al})`;
-        ctx.beginPath(); ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle='#dceaf7';
+    for(let i=0;i<stars.length;i++){
+        const s=stars[i],grain=spectral.detail?spectral.detail.bands[(i*13)%40]:spectral.high;
+        ctx.globalAlpha=Math.min(.92,.17+.17*s.layer+.55*grain+.11*spectral.shimmer);
+        const l=s.size*(1+3.0*grain+.65*spectral.pulse);ctx.fillRect(s.x,s.y,s.size,l);
     }
+    ctx.globalAlpha=1;
 
     paintFlight();
 
@@ -1137,7 +1186,16 @@ function render(nowMs) {
             poly(0, 0, 7.5, 4, 0); ctx.fillStyle = '#c4b5fd'; ctx.fill(); ctx.restore();
         }
         ctx.save(); ctx.translate(ship.x, ship.y); ctx.rotate(ship.angle);
-        const flame = 11 + audio.bass * 13 + audio.treble * 8 + motion.pulse * 16;
+        const flame=11+spectral.bass*17+spectral.high*8+spectral.pulse*30;
+        // Paired ion vanes are attached to the hull, but never change the hitbox.
+        const span=16+spectral.mid*24,bow=9+spectral.bass*14;
+        for(const side of [-1,1]){
+            ctx.beginPath();ctx.moveTo(side*7,9);ctx.quadraticCurveTo(side*span,8-bow,side*(span+2),16+spectral.mid*4);
+            ctx.quadraticCurveTo(side*(span*.65),8+flame*.5,side*7,12);
+            ctx.fillStyle=side<0?'#64c9c2':'#aa8be7';ctx.globalAlpha=.19+.58*spectral.mid;ctx.fill();
+            ctx.globalAlpha=.42+.40*spectral.high;ctx.strokeStyle='#d6f4f1';ctx.lineWidth=1;ctx.stroke();
+        }
+        ctx.globalAlpha=1;
         ctx.fillStyle = '#38bdf8';
         ctx.beginPath(); ctx.moveTo(-6, 12); ctx.lineTo(-3, 12 + flame); ctx.lineTo(0, 12); ctx.fill();
         ctx.beginPath(); ctx.moveTo(0, 12); ctx.lineTo(3, 12 + flame); ctx.lineTo(6, 12); ctx.fill();
