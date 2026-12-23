@@ -27,9 +27,24 @@
     frame = null; frameAt = kickAt = -Infinity; kickPending = false; bassFloor = 0;
     signalStatus = status;
   }
-  function receiveSpectrum(status, bands) {
+  const isMeter = n => Number.isInteger(n) && n >= 0 && n <= 1000;
+  function spectrumDetail(data) {
+    if (!data || !isMeter(data.energy) || !Array.isArray(data.bands) || data.bands.length !== 40) return null;
+    // Convert once per incoming packet, not on each paint/game read. A consumer
+    // must not be able to modify the frame shared with other visual layers.
+    const bands = new Array(40);
+    let hasLevel = data.energy > 0;
+    for (let i = 0; i < bands.length; i++) {
+      const n = data.bands[i];
+      if (!isMeter(n)) return null;
+      bands[i] = n / 1000;
+      if (n) hasLevel = true;
+    }
+    return hasLevel ? Object.freeze({bands:Object.freeze(bands), energy:data.energy / 1000}) : null;
+  }
+  function receiveSpectrum(status, bands, detail) {
     if (!audible() || status !== 'engine' || !Array.isArray(bands) || bands.length !== 3 ||
-        !bands.every(x => Number.isInteger(x) && x >= 0 && x <= 1000)) {
+        !bands.every(isMeter)) {
       clearSignal(status === 'unavailable' ? status : 'idle'); return;
     }
     const t = now(), [bass, mid, high] = bands.map(x => x / 1000);
@@ -44,6 +59,12 @@
     }
     const level = bass * .5 + mid * .35 + high * .15;
     frame = {bass, mid, high, level, pulse:Math.max(level, bass)};
+    // Detail belongs only to this frame. Do not retain it across quiet,
+    // malformed, three-band-only, or stale measurements.
+    if (level > 0 && detail != null) {
+      const normalized = spectrumDetail(detail);
+      if (normalized) frame.detail = normalized;
+    }
     frameAt = t; signalStatus = 'engine';
   }
   function sample() {
@@ -81,7 +102,7 @@
       try { msg = JSON.parse(event.data); } catch { return; }
       if (!msg || msg.v !== 1 || document.hidden) return;
       if (msg.type === 'state') receiveState(msg.state);
-      else if (msg.type === 'spectrum') receiveSpectrum(msg.status, msg.bands);
+      else if (msg.type === 'spectrum') receiveSpectrum(msg.status, msg.bands, msg.detail);
     };
     send('subscribe');
   }

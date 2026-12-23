@@ -1,10 +1,11 @@
-// Rắn Neon: a snake that steers itself to light orbs and follows the music.
+// Rắn Neon: pick routes on a live, etched sound field. Geometry and scoring stay on the grid.
 // Markup lives in app.js next to this file.
 (() => {
   const $ = id => document.getElementById(id);
   const canvas = $('gameCanvas'), ctx = canvas.getContext('2d');
 
-  $('welcomeOverlay').style.background = 'linear-gradient(transparent 25%,#060c18e6 75%)';
+  const motion = window.FjordMusicMotion.create();
+  const silk = window.makeSerpentSilk(ctx, motion.frame);
 
   window.startChillMode = () => {
     document.body.classList.add('chill');
@@ -62,7 +63,7 @@
   let W = 0, H = 0, cells = 0, wall, nb, freeAt, dist, prev, queue, orbAt;
   let snake = [], grow = 0, lastTail = 0, orbs = [], free = 0;
   let level = 0, eaten = 0, total = 0, best = 0, clears = 0, deaths = 0, moves = 0, hunger = 0;
-  let sparks = [], rings = [], tiles = [], waves = [], stars = [];
+  let sparks = [], rings = [], tiles = [];
   let time = 0, levelTime = 0, acc = 0, ending = 0, endText = '', spawnWait = 0, refit = false;
   let energy = 0, bass = 0, mid = 0, high = 0, kick = 0, frameNo = 0;
   const noteHues=[42,167,316],noteNames=['Trầm','Trung','Cao'];
@@ -70,6 +71,7 @@
   let marked=null,markUntil=0,steer=-1,steerUntil=0,blurb='',blurbUntil=0,hasFFT=false;
   let dominant=-1,rawLast=[0,0,0],voiceCool=[0,0,0],noteCursor=0;
   const layer = document.createElement('canvas');
+  let sceneDpr = 1;
   const palette = () => PALETTES[level % PALETTES.length];
 
   // ---------- layout ----------
@@ -77,8 +79,10 @@
     const cinema = document.body.classList.contains('cinema');
     const head = document.querySelector('header').getBoundingClientRect();
     const top = cinema ? 8 : Math.max(8, head.bottom) + 26; // 26px: status line
-    const bottom = vh - 8;
-    return { x: 8, y: top, w: Math.max(100, vw - 16), h: Math.max(160, bottom - top) };
+    const deck=$('deck');
+    const dockTop=!cinema && document.body.classList.contains('chill') && !deck.hidden ? deck.getBoundingClientRect().top : 0;
+    const bottom = Math.min(vh-8, dockTop>top+100 ? dockTop-7 : vh-8);
+    return { x: 8, y: top, w: Math.max(100, vw - 16), h: Math.max(96, bottom - top) };
   }
   function place() {
     let cw = view.w / W, ch = view.h / H;
@@ -90,12 +94,11 @@
     return { w: clamp(Math.round(a.w / size), 10, 40), h: clamp(Math.round(a.h / size), 10, 40) };
   }
   function relayout() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    if (vw !== canvas.clientWidth || vh !== canvas.clientHeight) {
-      vw = canvas.clientWidth; vh = canvas.clientHeight;
-      canvas.width = Math.floor(vw * dpr); canvas.height = Math.floor(vh * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      stars = Array.from({ length: 60 }, () => ({ x: Math.random(), y: Math.random(), s: rand(.6, 2), p: rand(0, 7) }));
+    const cw=canvas.clientWidth||innerWidth,ch=canvas.clientHeight||innerHeight;
+    const dpr=Math.min(window.devicePixelRatio||1,1.45,Math.sqrt(1450000/Math.max(1,cw*ch)));
+    if(vw!==cw||vh!==ch||Math.abs(sceneDpr-dpr)>.02){
+      vw=cw;vh=ch;sceneDpr=dpr;canvas.width=Math.max(1,Math.round(vw*dpr));canvas.height=Math.max(1,Math.round(vh*dpr));
+      ctx.setTransform(dpr,0,0,dpr,0,0);silk.resize(vw,vh);
     }
     view = area();
     if (!W) return;
@@ -202,7 +205,7 @@
     lastTail = snake[snake.length - 1];
     target = -1; remaining = due = 0;marked=null;steer=-1;armedUntil=-1;
     grow = 0; orbs = []; eaten = 0; hunger = 0; acc = 0; levelTime = 0; ending = 0; spawnWait = 0;
-    sparks = []; rings = []; tiles = []; waves = [];
+    sparks = []; rings = []; tiles = [];
     for (let i = 0; i < 3; i++) spawn();
     paintLayer();
   }
@@ -332,7 +335,7 @@
   // ---------- music ----------
   // Estimate tempo from observed attacks, independently of sustained loudness.
   const gaps = [];
-  let lastHit = -Infinity, period = 0, speed = 4, ripplePhase = 0;
+  let lastHit = -Infinity, period = 0, speed = 4;
   let target = -1, remaining = 0, due = 0;
   function attack(now) {
     const gap = now - lastHit;
@@ -371,7 +374,6 @@
       }
     } else due = 0;
     speed += (clamp(desired, 3, 19) - speed) * (1 - Math.exp(-dt * (kick > .6 ? 20 : 7)));
-    ripplePhase += dt * (speed + 6 * high);
     return dt * speed;
   }
   function catchBeat(){
@@ -385,21 +387,25 @@
   }
   function listen(dt) {
     // This returns measured bands or null; rhythm.sample() may be a BPM-only browser clock.
-    const s = window.fjordOutput?.sample(),valid=s&&[s.bass,s.mid,s.high].every(Number.isFinite);
-    const raw=valid?[s.bass,s.mid,s.high].map(v=>clamp(v,0,1)):[0,0,0];
-    hasFFT=!!valid && raw.some(v=>v>.012);
+    const s=window.fjordOutput?.sample(),now=performance.now()/1000;
+    const f=motion.update(s,dt,now);
+    hasFFT=f.active;
+    const rb=f.rawBass,rm=f.rawMid,rh=f.rawHigh;
+    const progress=ending?1:clamp(acc,0,1),from=snake[1],to=snake[0];
+    silk.follow(dt,((from%W+.5)+((to%W)-(from%W))*progress)/W,
+      (((from/W|0)+.5)+((to/W|0)-(from/W|0))*progress)/H);
+    // Raw values are shared with the rules, not read a second time. The slower
+    // gameplay lock still limits note spawning; it never suppresses a visual edge.
     const ease=(v,n)=>v+(n-v)*(1-Math.exp(-dt*(n>v?17:7)));
-    bass=ease(bass,raw[0]);mid=ease(mid,raw[1]);high=ease(high,raw[2]);
+    bass=ease(bass,rb);mid=ease(mid,rm);high=ease(high,rh);
     energy=ease(energy,.48*bass+.33*mid+.19*high);
-    const bands=[bass,mid*1.08,high*1.17];const loud=bands.indexOf(Math.max(...bands));
+    const bands=[bass,mid*1.08,high*1.17],raw=[rb,rm,rh],loud=bands.indexOf(Math.max(...bands));
     if(!hasFFT)dominant=-1;
     else if(dominant<0||bands[loud]>bands[dominant]+.045)dominant=loud;
     kick=Math.max(0,kick-dt*3.5);
-    const now=performance.now()/1000;
     for(let i=0;i<3;i++)voiceCool[i]=Math.max(0,voiceCool[i]-dt);
-    if(hasFFT&&(s.beat||(raw[0]>.17&&raw[0]-rawLast[0]>.09))&&attack(now)){
+    if(hasFFT&&(s.beat||(rb>.17&&rb-rawLast[0]>.09))&&attack(now)){
       kick=1;hitNumber++;
-      if(waves.length<6)waves.push(0);
       if(!ending)spawn(0,true);
     }
     // Vocal/synth lifts and high attacks have their own notes and cannot flood the grid.
@@ -419,7 +425,7 @@
   const cx = c => board.x + (c % W + .5) * board.cw;
   const cy = c => board.y + (((c / W) | 0) + .5) * board.ch;
   function spray(c, hue, n, force = 1) {
-    for (let i = 0; i < n && sparks.length < 200; i++)
+    for (let i = 0; i < n && sparks.length < 52; i++)
       sparks.push({ x: cx(c), y: cy(c), vx: rand(-110, 110) * force, vy: rand(-130, 90) * force, life: rand(.35, .9), hue });
   }
   function advance() {
@@ -447,7 +453,6 @@
     spray(c, orbs[i].hue, sync ? 30 : 10, sync ? 1.5 : .8);
     if (sync) {
       rings.push({ c, t: 0, hue: orbs[i].hue, radius: 6 + bass * 5 });
-      if (waves.length < 6) waves.push(0);
     }
     orbs.splice(i, 1);
     grow++; eaten++; total++; hunger = 0;
@@ -463,7 +468,6 @@
     rings = rings.filter(r => r.t < 1);
     for (const t of tiles) t.life -= dt * 1.7;
     tiles = tiles.filter(t => t.life > 0);
-    waves = waves.map(w => w + dt * (16 + speed * 2 + 14 * high)).filter(w => w < snake.length + 6);
 
     if (ending) {
       // The body dissolves from the tail up.
@@ -514,98 +518,43 @@
   }
   // Board, grid dots and walls only change with the level or the screen.
   function paintLayer() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    const { w, h, cw, ch } = board, hue = palette().wall;
-    layer.width = Math.ceil(w * dpr); layer.height = Math.ceil(h * dpr);
-    const c = layer.getContext('2d');
-    c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    c.fillStyle = `hsla(${hue},55%,9%,.6)`;
-    pill(c, 0, 0, w, h, 14); c.fill();
-    c.fillStyle = `hsla(${hue},60%,70%,.2)`;
-    for (let i = 0; i < cells; i++) if (!wall[i]) c.fillRect((i % W + .5) * cw - 1, (((i / W) | 0) + .5) * ch - 1, 2, 2);
-    for (let i = 0; i < cells; i++) {
-      if (!wall[i]) continue;
-      const x = (i % W) * cw, y = ((i / W) | 0) * ch, r = Math.min(cw, ch) * .24;
-      c.fillStyle = `hsl(${hue},46%,27%)`;
-      pill(c, x + 1.5, y + 1.5, cw - 3, ch - 3, r); c.fill();
-      c.strokeStyle = `hsla(${hue},80%,68%,.65)`; c.lineWidth = 1.4; c.stroke();
-      c.fillStyle = `hsla(${hue},80%,82%,.22)`;
-      c.fillRect(x + cw * .25, y + ch * .2, cw * .5, 2);
+    const dpr=sceneDpr,{w,h,cw,ch}=board;
+    layer.width=Math.max(1,Math.ceil(w*dpr));layer.height=Math.max(1,Math.ceil(h*dpr));
+    const c=layer.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);
+    // A sparse registration grid; the contour field shows through the open paths.
+    c.fillStyle='rgba(194,213,194,.15)';
+    for(let i=0;i<cells;i++)if(!wall[i] && !(i%2))
+      c.fillRect((i%W+.5)*cw-.65,((i/W|0)+.5)*ch-.65,1.3,1.3);
+    // Connected obstacles become dark, brushed metal baffles. External edges stay
+    // brighter than the background even on a quiet track.
+    for(let i=0;i<cells;i++)if(wall[i]){
+      const col=i%W,row=i/W|0,x=col*cw,y=row*ch;
+      const l=col>0&&wall[i-1],r=col<W-1&&wall[i+1],t=row>0&&wall[i-W],d=row<H-1&&wall[i+W];
+      const xl=x+(l?0:1.6),xr=x+cw-(r?0:1.6),yt=y+(t?0:1.6),yb=y+ch-(d?0:1.6);
+      c.fillStyle='#28343c';c.fillRect(xl,yt,xr-xl,yb-yt);
+      c.lineWidth=1.4;c.strokeStyle='#a6b8a8';c.beginPath();
+      if(!t){c.moveTo(xl,yt);c.lineTo(xr,yt)}if(!l){c.moveTo(xl,yb);c.lineTo(xl,yt)}
+      c.stroke();c.strokeStyle='#756d69';c.beginPath();
+      if(!d){c.moveTo(xl,yb);c.lineTo(xr,yb)}if(!r){c.moveTo(xr,yt);c.lineTo(xr,yb)}
+      c.stroke();
+      c.strokeStyle='rgba(208,215,195,.19)';c.lineWidth=1;c.beginPath();
+      c.moveTo(x+cw*.22,y+ch*.69);c.lineTo(x+cw*.56,y+ch*.31);
+      c.moveTo(x+cw*.43,y+ch*.69);c.lineTo(x+cw*.77,y+ch*.31);c.stroke();
     }
   }
-  function drawSnake(alpha) {
-    const n = snake.length, p = ending ? 1 : clamp(acc, 0, 1), size = Math.min(board.cw, board.ch);
-    const { head, tail } = palette();
-    const xs = [], ys = [];
-    const mix = (a, b) => { xs.push(cx(a) + (cx(b) - cx(a)) * p); ys.push(cy(a) + (cy(b) - cy(a)) * p); };
-    mix(snake[1], snake[0]);
-    for (let i = 1; i < n; i++) { xs.push(cx(snake[i])); ys.push(cy(snake[i])); }
-    mix(lastTail, snake[n - 1]);
-    // Dissolving: only the part that is left.
-    const keep = ending ? Math.max(0, n - Math.floor(clamp((END_TIME - ending) / (END_TIME - .7), 0, 1) * n)) : xs.length - 1;
-    if (!keep) return;
-    ctx.lineCap = 'round';
-    ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < keep; i += 4) {
-      const f = i / n;
-      light(f < .5 ? head : tail, xs[i], ys[i], size * (1.9 + 1.4 * bass), size * (1.9 + 1.4 * bass), alpha * (.16 + .26 * energy));
-    }
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = alpha;
-    for (let i = keep - 1; i >= 0; i--) {
-      const f = i / n;
-      // The spectrum runs down the body: bass at the neck, mids in the middle, highs at the tail.
-      const band = f < .5 ? bass + (mid - bass) * f * 2 : mid + (high - mid) * (f - .5) * 2;
-      const ripple = band * Math.sin(i * .85 - ripplePhase);
-      let flash = 0;
-      for (const w of waves) flash = Math.max(flash, 1 - Math.abs(w - i) / 3);
-      const width = size * clamp(.66 - .2 * f + .12 * ripple + .19 * flash + .18 * band, .3, 1.06);
-      ctx.strokeStyle = `hsl(${Math.round(head + (tail - head) * f)},88%,${Math.round(clamp(49 + 20 * band + 10 * ripple + 30 * flash - 8 * f, 32, 90))}%)`;
-      ctx.lineWidth = width;
-      ctx.beginPath(); ctx.moveTo(xs[i + 1], ys[i + 1]); ctx.lineTo(xs[i], ys[i]); ctx.stroke();
-    }
-    // Head and eyes.
-    const x = xs[0], y = ys[0], r = size * (.4 + .09 * kick);
-    ctx.fillStyle = `hsl(${head},90%,78%)`;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-    let dx = cx(snake[0]) - cx(snake[1]), dy = cy(snake[0]) - cy(snake[1]);
-    const len = Math.hypot(dx, dy) || 1;
-    dx /= len; dy /= len;
-    ctx.fillStyle = '#07101f';
-    for (const side of [-1, 1]) {
-      ctx.beginPath();
-      ctx.arc(x + dx * r * .3 - dy * r * .45 * side, y + dy * r * .3 + dx * r * .45 * side, r * .2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'lighter';
-    light(head, x, y, size * (3 + 2 * kick), size * (3 + 2 * kick), alpha * (.45 + .4 * kick));
-    ctx.globalCompositeOperation = 'source-over';
+  function drawSnake(alpha){
+    const n=snake.length,keep=ending?Math.max(0,n-Math.floor(clamp((END_TIME-ending)/(END_TIME-.7),0,1)*n)):n;
+    silk.ribbon(snake,lastTail,W,board,ending?1:clamp(acc,0,1),keep,alpha,light);
   }
   function render() {
-    const pal = palette(), size = Math.min(board.cw, board.ch);
-    ctx.fillStyle = '#060b16'; ctx.fillRect(0, 0, vw, vh);
-    ctx.globalCompositeOperation = 'lighter';
-    light(pal.tail, vw * .5, board.y + board.h, vw * 1.6, board.h * (.6 + .6 * bass), .08 + .3 * bass);
-    light(pal.head, vw * (.5 + .3 * Math.sin(time * .13)), board.y + board.h * .2, vw * 1.2, board.h * .8, .05 + .18 * mid);
-    ctx.fillStyle = '#cfe6ff';
-    for (const s of stars) {
-      ctx.globalAlpha = clamp(.12 + .2 * Math.sin(time * .8 + s.p) + high * .7 * (s.p > 3.5), .03, .9);
-      ctx.fillRect(s.x * vw, s.y * vh, s.s, s.s);
-    }
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
-
-    const fade = ending ? clamp(ending / .7, 0, 1) : clamp(levelTime / .7, 0, 1);
-    ctx.globalAlpha = fade;
-    ctx.drawImage(layer, board.x, board.y, board.w, board.h);
-    // The frame breathes with the bass.
-    ctx.strokeStyle = `hsl(${pal.head},90%,66%)`;
-    ctx.globalAlpha = fade * (.22 + .6 * bass);
-    ctx.lineWidth = 1.5 + 2.5 * kick;
-    pill(ctx, board.x, board.y, board.w, board.h, 14); ctx.stroke();
-    ctx.globalAlpha = 1;
-
+    const size=Math.min(board.cw,board.ch),f=motion.frame;
+    const fade=ending?clamp(ending/.7,0,1):clamp(levelTime/.7,0,1);
+    silk.field(board,size,.56+.44*fade,light);
+    ctx.globalAlpha=fade;
+    ctx.drawImage(layer,board.x,board.y,board.w,board.h);
+    ctx.lineWidth=1;ctx.strokeStyle='rgba(162,197,183,.39)';
+    pill(ctx,board.x+.5,board.y+.5,board.w-1,board.h-1,Math.min(10,size*.35));ctx.stroke();
+    ctx.globalAlpha=1;
     ctx.globalCompositeOperation = 'lighter';
     for (const t of tiles) {
       if (wall[t.c]) continue;
@@ -615,14 +564,15 @@
     }
     for (const r of rings) {
       ctx.globalAlpha = (1 - r.t) * .7 * fade;
-      ctx.strokeStyle = `hsl(${r.hue},95%,72%)`; ctx.lineWidth = 2;
+      ctx.strokeStyle = `hsl(${r.hue},95%,72%)`; ctx.lineWidth = 1.35;
       ctx.beginPath(); ctx.arc(cx(r.c), cy(r.c), size * (.3 + r.t * (r.radius || 1.5)), 0, Math.PI * 2); ctx.stroke();
     }
     ctx.globalAlpha = 1;
     for (const o of orbs) {
       const grown = clamp((time - o.born) * 4, 0, 1);
-      const s = size * o.size * grown * (1 + .45 * kick + .25 * bass + .08 * Math.sin(time * 4 + o.c));
-      light(o.hue, cx(o.c), cy(o.c), s * 2.8, s * 2.8, .8 * fade);
+      const voice=o.band===1?f.mid:o.band===2?f.high:o.band===0?f.bass:f.energy;
+      const s=size*o.size*grown*(1+.24*voice+.20*f.pulse);
+      light(o.hue, cx(o.c), cy(o.c), s * 2.1, s * 2.1, (.47+.23*voice) * fade);
       ctx.globalAlpha = fade;
       ctx.fillStyle = `hsl(${o.hue},100%,80%)`;
       const x=cx(o.c),y=cy(o.c),r=s*.24;
@@ -652,7 +602,7 @@
     if (banner > 0) {
       const mx = board.x + board.w / 2, my = board.y + board.h * .34;
       ctx.globalAlpha = banner * .8;
-      ctx.fillStyle = '#060b16';
+      ctx.fillStyle = '#101e28';
       pill(ctx, mx - 130, my - 36, 260, ending ? 78 : 54, 16); ctx.fill();
       ctx.globalAlpha = banner;
       ctx.fillStyle = '#f6f6ef'; ctx.font = '700 28px system-ui';

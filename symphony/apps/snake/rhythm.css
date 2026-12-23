@@ -2,3 +2,12 @@
 #snakeAccent[data-ready="true"]{background:#9bead7;color:#102b29;box-shadow:0 0 12px #70ebcc55}
 #snakeAccent[data-held="true"]{color:#ffeab1;border-color:#efbc5a;background:#403926}
 @media(max-width:380px){#snakeAccent{min-width:78px;padding:5px 8px;font-size:12px}}
+
+/* Show the actual instrument at the entrance instead of an unrelated old poster. */
+#welcomeOverlay.silkWelcome{background:linear-gradient(0deg,#091621 5%,#0a1724ea 27%,#0a17245e 58%,transparent 78%)!important}
+#gameCanvas:focus-visible{outline:2px solid #a5e1ca;outline-offset:-2px}
+.silkWelcome h1 span{color:#8de6c9}.silkWelcome .eyebrow{color:#e3b99a}
+#snakeAccent:focus-visible{outline:2px solid #fff1c6;outline-offset:2px}
+@media(min-aspect-ratio:9/10){
+  #welcomeOverlay.silkWelcome{background:linear-gradient(90deg,#0a1724 2%,#0a1724e8 33%,#0c1b2650 61%,transparent 82%)!important}
+}
