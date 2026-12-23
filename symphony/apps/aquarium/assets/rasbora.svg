@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="126" viewBox="0 0 240 126">
+ <defs>
+  <linearGradient id="c" x2=".18" y2="1"><stop stop-color="#77613e"/><stop offset=".22" stop-color="#c39669"/><stop offset=".48" stop-color="#f4b781"/><stop offset=".67" stop-color="#dda078"/><stop offset=".87" stop-color="#e6d5ac"/><stop offset="1" stop-color="#ad9676"/></linearGradient>
+  <linearGradient id="f" x2=".8" y2=".7"><stop stop-color="#ac5a3a" stop-opacity=".8"/><stop offset=".55" stop-color="#d98557" stop-opacity=".8"/><stop offset="1" stop-color="#f4c89c" stop-opacity=".46"/></linearGradient>
+  <linearGradient id="w" x2="0" y2="1"><stop stop-color="#1d414c"/><stop offset=".46" stop-color="#222d36"/><stop offset="1" stop-color="#4e3432"/></linearGradient>
+  <pattern id="s" width="11" height="7" patternUnits="userSpaceOnUse"><path d="M0 1q5 6 10 0" stroke="#a6624d" opacity=".45" stroke-width="1.1" fill="none"/></pattern>
+ </defs>
+ <g fill="url(#f)" stroke="#af8059" stroke-width="1">
+ <path d="M59 62C39 49 30 31 7 23q5 26 24 43Q14 83 8 100q28-6 48-28z"/>
+ <path d="M110 37c5-17 7-24 17-33q13 11 21 34zm-8 47q-10 16-19 23 21-1 40-17zm42 5-7 20 17-17"/>
+ </g>
+ <g fill="none" stroke="#eec5a1" stroke-width=".9" opacity=".5"><path d="m50 63-35-30m33 33L18 46m32 24L14 94m34-24L22 79m95-44 10-27m-3 27 7-22m-2 22 6-18m-30 73-15 11"/></g>
+ <path d="M45 63q27-1 49-20c17-15 40-22 65-19 31 4 55 18 71 34l4 5-9 2-1 6c-26 17-44 28-78 29-26 1-48-8-69-21q-16-10-32-10z" fill="url(#c)" stroke="#654e41" stroke-width="1.3"/>
+ <path d="M61 63q41-9 69-21l-7 45Q91 68 61 67z" fill="url(#w)"/>
+ <path d="M65 61q32-7 64-21" fill="none" stroke="#e7c6a8" stroke-width="1.5"/>
+ <path d="M128 35q33-14 62 6l8 32q-22 17-53 19l-17-5z" fill="url(#s)" opacity=".65"/>
+ <path d="M120 31q35-13 69 6" fill="none" stroke="#f0cf9c" stroke-width="1.8"/>
+ <path d="M185 41c13 12 13 25 5 34m4-30q8 11 6 21" fill="none" stroke="#927956" stroke-width="1.5"/>
+ <path d="M178 66q-17 6-25 19 19-1 29-15z" fill="#dec9a1" opacity=".7"/>
+ <circle cx="209" cy="53" r="7" fill="#684f3f"/><circle cx="209" cy="53" r="5.7" fill="#e4bf82"/><circle cx="209" cy="53" r="4" fill="#252a25"/><circle cx="210.6" cy="50.8" r="1.7" fill="#fff1ce"/>
+ <path d="m222 65 9-1" stroke="#78694c" fill="none" stroke-linecap="round"/>
+</svg>
