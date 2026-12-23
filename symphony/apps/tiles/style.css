@@ -11,3 +11,6 @@ header strong,.laneHero h1{font-family:Georgia,'Times New Roman',serif;font-weig
 #laneKeys button i{font-family:Georgia,serif;font-size:clamp(12px,2.3vh,19px)}
 #laneKeys button[data-down=true]{background:#53796f;color:#fff8d7;border-bottom-color:#39594f}
 #laneTools button{color:#263a33;background:#d2d8c7;border:1px solid #9aaf9c}
+
+#laneKeys button[data-down=true]{transform:translateY(2px);border-bottom-width:2px;box-shadow:inset 0 4px 8px #24463944}
+@media(prefers-reduced-motion:reduce){#laneKeys button[data-down=true]{transform:none}}

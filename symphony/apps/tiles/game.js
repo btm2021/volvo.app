@@ -91,6 +91,18 @@
       const height=n.hold?Math.max(9,bt-end+short*.45):short;
       tile(c,l+key*k+key*.065,bt,key*.87,height,n,live,n.index%8===0)
     }
+    // An ink bloom opens exactly where the played tile touches the ivory line;
+    // the engraved foot stays lit for the full duration of a held tile.
+    for(let k=0;k<4;k++){
+      const v=cap(flashes[k],0,1);if(v<=.02&&!held[k])continue;
+      const xx=l+(k+.5)*key,span=Math.min(key*.36,32);
+      c.fillStyle='#4c7768';c.globalAlpha=held[k]?.85:v*.72;
+      c.fillRect(xx-span,yBeat-2,span*2,3);
+      if(v>.02){
+        const bloom=(1-v)*soft;
+        c.globalAlpha=v*.84;flower(c,xx,yBeat-3-bloom*Math.min(16,h*.029),Math.min(10,key*.12)*(.55+bloom),'#456e5c',k*.36);
+      }
+    }
     c.restore();c.globalAlpha=1;
     // The score collects an eight-petal border per completed phrase.
     const filled=rec.hits%8,rr=cap(Math.min(w,h)*.013,3.3,7);
@@ -99,6 +111,7 @@
       else{c.strokeStyle='#82937d88';c.lineWidth=.8;c.beginPath();c.arc(xx,yy,rr*.42,0,TAU);c.stroke()}}
   }
   window.openLaneInstrument({practiceBpm:92,releaseAccent:true,wrongKey:true,sweep:false,
+    autoHint:'Phím tự hạ theo nhịp, hoa nở ở vạch ngà. Chọn Chơi tay để chơi.',
     hint:'Chạm chân phím đen tại vạch ngà. Phím dài: giữ rồi nhả.',
     progress:r=>'Ô nhạc '+(1+Math.floor(r.hits/8))+' · '+r.hits%8+'/8',
     pattern(i){const p=paths[Math.floor(i/8)%paths.length],k=i%8;return {mask:1<<p[k],beats:k===6?.98:k===2?.65:0}},
