@@ -13,3 +13,14 @@ body{background:#1c181c;color:#f6e8d0}header{background:#221a1ee8}header strong,
 @media(max-width:430px){.drFoot{grid-template-columns:1fr}.drActions{justify-content:flex-start}.drFoot p{min-height:2.4em}#drBoard{min-height:420px}}
 @media(max-height:520px) and (min-width:431px){#drStage{top:51px;padding-top:0}#drBoard{min-height:248px;grid-template-rows:auto minmax(56px,.8fr) minmax(73px,1fr) auto;gap:4px}.drTop{padding:1px 0 3px}#drTitle{font-size:22px}.drInkSheet{padding-block:4px}.drScript{padding-bottom:3px}.drSlot{height:24px}.drPad{flex-direction:row;flex-wrap:wrap;align-content:center;gap:4px}.drFace{flex:none;height:85%;max-height:62px}.drPad small{display:none}.drVoice{font-size:19px}.drActions button{min-height:42px}}
 @media(prefers-reduced-motion:reduce){.drFace{transform:none}.drPad::after{border-width:1px}}
+/* Ownership is always visible, even before taking the stage or opening Music. */
+#drPilot{display:inline-flex;gap:2px;padding:2px;background:#231d22;border:1px solid #806852;border-radius:13px;flex:none}
+#drPilot button{min-height:40px;min-width:49px;border-radius:10px;padding:3px 8px;font-size:12px;line-height:1.12;color:#f0d9bc;background:transparent;white-space:nowrap}
+#drPilot button[aria-pressed=true]{background:#eac18e;color:#2a1c1d}
+.drPad::before{content:'';position:absolute;pointer-events:none;z-index:1;right:14%;top:22%;width:clamp(21px,25%,46px);height:clamp(3px,.65vh,6px);border-radius:40%;background:linear-gradient(to right,#ffdf9e 0 24%,#d5a577 26% 67%,#694634 68%);box-shadow:0 1px #352023;opacity:calc(.45 + var(--struck)*.55);transform-origin:95% 50%;transform:rotate(calc(-38deg - 38deg * var(--struck)))}
+.drPad.p1::before{right:13%;top:27%}.drPad.p2::before{right:14%;top:33%;background:linear-gradient(to right,#ffe2a4 0 18%,#d4b58a 20% 70%,#5b6651 71%)}
+.drSlot.autoHit{background:#454638;color:#ffe8ad;border-bottom:3px solid #e8bf7b}
+@media(max-width:550px){header{gap:5px;padding-inline:max(8px,2vw)}header strong{font-size:17px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#drMusic{min-width:44px;padding-inline:5px}.drPlaying header{background:#241b21}}
+@media(max-width:380px){.drPlaying header strong{display:none}.drPlaying #drPilot{margin-right:auto}}
+@media(prefers-reduced-motion:reduce){.drPad::before{transform:rotate(-38deg)}}
