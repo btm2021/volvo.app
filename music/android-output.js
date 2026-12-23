@@ -24,10 +24,27 @@
   settings.querySelector('button').onclick=()=>settings.close();
   const key='fjord.outputMix.v1';
   let enabled=false,request=false,playing=false,state='',frame=null,received=-Infinity;
-  let lastKick=-Infinity,average=0,previous=0,lastSignal=0;
+  let lastKick=-Infinity,lastSignal=-Infinity,lastChange=-Infinity,changes=0;
+  let raw=null,mean=null,spread=null,firstSample=0;
+  // Android returns logarithmically compressed levels. Expand changes relative
+  // to each band's recent energy, without generating pulses from elapsed time.
+  function response(input,now){
+    if(!mean||now-received>500){
+      mean=input.slice();spread=[0,0,0];firstSample=now;
+    }
+    const blend=1-Math.exp(-Math.min(250,now-received)/650);
+    return input.map((v,i)=>{
+      const delta=v-mean[i];
+      mean[i]+=blend*delta;
+      spread[i]+=blend*(Math.abs(delta)-spread[i]);
+      const excursion=delta/Math.max(.09,3*spread[i]);
+      const weight=Math.min(1,(now-firstSample)/400);
+      return Math.max(0,Math.min(1,v+weight*(.62*excursion-.42*v)));
+    });
+  }
   try{enabled=localStorage.getItem(key)==='yes'}catch{}
   function reset(){
-    frame=null;previous=average=0;lastKick=received=-Infinity;
+    frame=mean=spread=raw=null;lastKick=received=lastChange=-Infinity;changes=0;
     frames=nonzero=readings=0;lastRead=lastSignal=-Infinity;
   }
   function update(){
@@ -36,19 +53,19 @@
     const receiving=frame&&now-received<500;
     const title=!enabled?'Bật FFT':!live?'Mất kết nối':state==='unsupported'?'Lỗi FFT':
       state==='denied'||state==='permission'?'Quyền':!playing?'FFT bật':
-      !receiving?'FFT …':now-lastSignal>1200?'FFT · 0':now-lastRead>1200?'FFT …':'FFT ✓';
+      !receiving?'FFT …':now-lastSignal>1200?'FFT · 0':now-lastRead>1200?'FFT …':now-lastChange>1800?'FFT tĩnh':'FFT ✓';
     if(badge.textContent!==title)badge.textContent=title;
     if(!settings.open)return;
     control.textContent=enabled?'Tắt phổ âm Android':'Bật phổ âm Android';
-    const bands=receiving?[frame.bass,frame.mid,frame.high].map(v=>Math.round(v*100)):['–','–','–'];
+    const bands=receiving?raw.map(v=>Math.round(v*100)):['–','–','–'];
     stats.textContent='Trầm '+bands[0]+' · Trung '+bands[1]+' · Cao '+bands[2]+
-      ' | Khung có tín hiệu '+nonzero+'/'+frames+' · Lượt vẽ có tín hiệu '+readings;
+      ' | Khung có tín hiệu '+nonzero+'/'+frames+' · Lần thay đổi '+changes+' · Lượt vẽ có tín hiệu '+readings;
     info.textContent=!enabled?'Chưa bật FFT.':!live?'Ứng dụng Android đã ngừng gửi trạng thái. Mở lại trang khi ứng dụng ở phía trước.':
       state==='unsupported'?'Android không mở hoặc đọc được bộ phân tích. Thử tắt rồi bật lại.':
       state==='denied'||state==='permission'?'Cần cấp quyền Micrô cho Volvo Cockpit trong hồ sơ người lái hiện tại. Vào Cài đặt → Ứng dụng → Volvo Cockpit → Quyền.':
       !playing?'Phát nhạc SoundCloud để đo.':!receiving?'Đang chờ khung FFT từ Android.':
       now-lastSignal>1200?'Android có trả khung nhưng các dải âm đều bằng 0.':
-      now-lastRead>1200?'Có tín hiệu, đang chờ bộ vẽ.':'Đang vẽ theo phổ âm Android.';
+      now-lastRead>1200?'Có tín hiệu, đang chờ bộ vẽ.':now-lastChange>1800?'Ba dải chưa thay đổi đủ để xác nhận nhạc.':'Đang vẽ theo phổ âm Android.';
   }
   badge.onclick=()=>{settings.showModal();update()};
   control.onclick=()=>{
@@ -60,15 +77,22 @@
     state=status;lastPoll=performance.now();
     legacy.hidden=true;badge.hidden=false;
     const now=performance.now();
-    if(enabled&&playing&&!document.hidden&&data?.length===3){
-      const [bass,mid,high]=data.map(x=>Math.min(1,Math.max(0,x/1000)));
+    if(enabled&&playing&&!document.hidden&&Array.isArray(data)&&data.length===3&&data.every(Number.isFinite)){
+      const input=data.map(x=>Math.min(1,Math.max(0,x/1000)));
       frames++;
-      if(bass+mid+high>0){lastSignal=now;nonzero++}
+      if(input.some(v=>v>0)){
+        lastSignal=now;nonzero++;
+        if(raw&&raw.some((v,i)=>Math.abs(v-input[i])>=.01)){
+          lastChange=now;changes++;
+        }
+      }
+      const [bass,mid,high]=response(input,now);
       const level=.5*bass+.35*mid+.15*high;
-      const beat=bass>average+.08&&bass>previous+.035&&now-lastKick>220;
-      if(beat)lastKick=now;
-      average=.92*average+.08*bass;previous=bass;
-      received=now;
+      const kick=!raw?input[0]>.08:input[0]-raw[0]>.035&&input[0]-mean[0]>.025&&now-lastKick>220;
+      if(kick)lastKick=now;
+      // Keep a short transient until the next draw, even if two polls arrive first.
+      const beat=level>0&&!!(kick||(frame?.beat&&now-lastKick<120));
+      raw=input;received=now;
       frame={bass,mid,high,level,beat,pulse:Math.max(bass,level)};
     }
     update();
