@@ -167,14 +167,19 @@
  }
  async function sync(auto=false){
    const id=++request, controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),8000);
+   // Start a known playlist in the tap gesture. Refresh for next time
+   // without interrupting a track that is already playing.
+   let cached=[];
+   if(auto){try{cached=parse(localStorage.getItem(cache)||'')}catch{}}
+   if(cached.length)load(cached,true);
    try{
      const r=await fetch(endpoint,{cache:'no-store',signal:controller.signal});
      const urls=r.ok?parse(await r.text()):[];if(!urls.length)throw Error();
      if(id!==request)return;
      try{localStorage.setItem(cache,urls.join('\n'))}catch{}
-     load(urls,auto)
+     if(!cached.length)load(urls,auto)
    }catch{
-     if(id!==request)return;
+     if(id!==request||cached.length)return;
      let urls=[];try{urls=parse(localStorage.getItem(cache)||'')}catch{}
      if(urls.length)load(urls,auto);
      else if(!sources.length){$('title').textContent='Mở nhạc SoundCloud';$('artist').textContent='Chạm ▶ để thêm đường dẫn'}

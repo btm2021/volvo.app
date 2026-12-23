@@ -166,8 +166,8 @@ window.koiArt = (() => {
     g.fillStyle = deep; g.fillRect(0, 0, w, h);
     const [hue, sat, lit] = t.stone;
     // Silt, then pebbles that fade into the deep middle.
-    for (let i = 0; i < w * h / 260; i++) { g.fillStyle = r() < .5 ? '#ffffff08' : '#00000018'; g.fillRect(r() * w, r() * h, 2 + r() * 3, 2 + r() * 3); }
-    for (let i = 0; i < w * h / 1500; i++) {
+    for (let i = 0; i < Math.min(2200, w * h / 260); i++) { g.fillStyle = r() < .5 ? '#ffffff08' : '#00000018'; g.fillRect(r() * w, r() * h, 2 + r() * 3, 2 + r() * 3); }
+    for (let i = 0; i < Math.min(340, w * h / 1500); i++) {
       const x = r() * w, y = r() * h, far = Math.min(1, Math.hypot((x - w / 2) / w, (y - h / 2) / h) * 2);
       stone(g, r, x, y, (3 + r() * r() * 17) * unit, hue + r() * 50 - 25, sat, lit * (.6 + r() * .6), .06 + far * far * .5);
     }

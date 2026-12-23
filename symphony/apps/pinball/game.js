@@ -109,11 +109,10 @@
   function area() {
     const cinema = document.body.classList.contains('cinema');
     const head = document.querySelector('header').getBoundingClientRect();
-    const deck = $('deck').getBoundingClientRect();
     const wide = vw > vh * 1.2;
     // In landscape the header only fills the corners, so the table may use the full height.
-    const top = cinema || (wide && deck.height) ? 6 : Math.max(8, head.bottom);
-    const bottom = deck.height ? Math.min(vh - 6, deck.top - 4) : vh - 8;
+    const top = cinema || wide ? 6 : Math.max(8, head.bottom);
+    const bottom = vh - 8;
     const h = Math.max(160, bottom - top);
     return { top, h, sideTop: cinema ? 12 : Math.max(12, head.bottom + 4), bottom: top + h };
   }
@@ -767,7 +766,6 @@
     if (document.hidden) { last = now; return; }
     const dt = Math.min(.05, (now - last) / 1000 || 0);
     last = now;
-    // The deck changes height as titles load, so re-measure now and then.
     if (++frameNo % 20 === 0) {
       const a = area();
       if (measured !== [canvas.clientWidth, canvas.clientHeight, Math.round(a.top), Math.round(a.h), Math.round(a.sideTop)].join()) relayout();

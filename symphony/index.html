@@ -10,9 +10,14 @@
   const script=src=>'<script src="'+src+'"><\/script>';
   window.beatFeel={app({title,css,html,scripts}){
     document.title=title;
+    // Start fetching independent scripts together while preserving execution order.
+    if(id==='koi') for(const src of scripts){
+      const link=document.createElement('link');
+      link.rel='preload';link.as='script';link.href=src;document.head.append(link);
+    }
     document.write(css.map(href=>'<link rel="stylesheet" href="'+href+'">').join('')+
       '<body>'+html+scripts.map(script).join(''));
   }};
-  document.write(script('apps/'+id+'/app.js?v='+encodeURIComponent(query.get('v')||'1')));
+  document.write(script('apps/'+id+'/app.js?v='+encodeURIComponent(query.get('v')||'2')));
 })();
 </script>

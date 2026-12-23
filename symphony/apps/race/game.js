@@ -396,11 +396,8 @@
 
   // ---------- layout ----------
   function area() {
-    const cinema = document.body.classList.contains('cinema');
-    const head = document.querySelector('header').getBoundingClientRect();
-    const deck = $('deck').getBoundingClientRect();
-    const top = cinema ? 8 : Math.max(8, head.bottom);
-    const bottom = deck.height ? Math.min(vh - 8, deck.top - 4) : vh - 10;
+    const top = 0;
+    const bottom = vh - 8;
     return { x: 0, y: top, w: vw, h: Math.max(160, bottom - top) };
   }
   function relayout() {
@@ -878,7 +875,6 @@
     if (document.hidden) { last = now; return; }
     const dt = Math.min(.05, (now - last) / 1000 || 0);
     last = now;
-    // The deck changes height as titles load, so re-measure now and then.
     if (++frameNo % 20 === 0) {
       const a = area();
       if (vw !== canvas.clientWidth || vh !== canvas.clientHeight || Math.abs(a.h - field.h) > 2 || Math.abs(a.y - field.y) > 2) relayout();

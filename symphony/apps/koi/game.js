@@ -1,5 +1,4 @@
 // Hồ Koi: a koi pond seen from above that plays itself and follows the music.
-// Three scenes share one pond: watching, fishing and feeding on the beat.
 // Only the list of fish you have caught is kept, in this browser.
 (() => {
   const $ = id => document.getElementById(id);
@@ -50,13 +49,11 @@
   function bookLabel() { $('bookButton').textContent = `Sổ cá ${known()}/${VARIETIES.length + 1}`; }
 
   // ---------- state ----------
-  const MODE_NAMES = { view: 'Ngắm cá', fish: 'Câu cá', beat: 'Theo nhịp' };
   let vw = 0, vh = 0, dpr = 1, unit = 1, top = 120, sized = false;
   let koi = [], food = [], ripples = [], drops = [], petals = [], pads = [], texts = [];
-  let chosen = 'auto', mode = 'view', modeTime = 0, modeFade = 0;
   let time = 0, frameNo = 0, beats = 0, lastBeat = -9, beatGlow = 0, bloom = .2;
   let bass = 0, mid = 0, high = 0, level = 0, slow = 0, mood = { bass: .3, mid: .3, high: .3 };
-  let theme = 0, themeTime = 0, themeFade = 0, sinceSound = 9, dragon = null, dragonWait = 25, dragons = 0, foodAuto = 4, tag = null;
+  let theme = 0, themeTime = 0, themeFade = 0, sinceSound = 9, dragon = null, dragonWait = 25, dragons = 0, tag = null;
   let casts = 0, caught = 0, lost = 0;
 
   // ---------- the three bands of the music, each with one colour and one job ----------
@@ -66,7 +63,7 @@
     { name: 'Cao', does: 'đom đóm · hoa', colour: '#8cc8ff', rgb: [.45, .72, 1], gap: .12, fall: 5 }
   ].map(b => ({ ...b, avg: 0, lo: 0, top: .3, n: 0, hit: 0, last: -9 }));
   const [LOW, MIDDLE, TREBLE] = BANDS;
-  let source = 'none', kick = 0, waves = [], sparks = [], meterBox = null;
+  let source = 'none', kick = 0, waves = [], sparks = [];
 
   // ---------- layout ----------
   const art = window.koiArt, waterCanvas = $('waterCanvas');
@@ -93,8 +90,8 @@
   }
   function relayout() {
     const ratio = Math.min(window.devicePixelRatio || 1, 1), w = canvas.clientWidth, h = canvas.clientHeight;
-    const cinema = document.body.classList.contains('cinema'), nav = $('modes');
-    top = cinema ? 8 : nav.hidden ? 70 : Math.max(70, nav.getBoundingClientRect().bottom);
+    const cinema = document.body.classList.contains('cinema');
+    top = cinema ? 8 : 68;
     if (!w || !h || (w === vw && h === vh && ratio === dpr)) return;
     const sx = sized ? w / vw : 1, sy = sized ? h / vh : 1;
     vw = w; vh = h; dpr = ratio;
@@ -339,8 +336,8 @@
       kick = 1;
       const x = vw * rand(.44, .56), y = top + (vh - top) * rand(.4, .52);
       ripple(x, y, 4.6);
-      if (mode !== 'beat') waves.push({ x, y, t: 0, reach: Math.max(vw, vh) * .52 });
-      if (mode === 'fish' && (rod.state === 'wait' || rod.state === 'bite')) waves.push({ x: rod.x, y: rod.y, t: 0, reach: 90 * unit });
+      waves.push({ x, y, t: 0, reach: Math.max(vw, vh) * .52 });
+      if ((rod.state === 'wait' || rod.state === 'bite')) waves.push({ x: rod.x, y: rod.y, t: 0, reach: 90 * unit });
       for (const k of koi) { k.surge = 1; k.burst = Math.max(k.burst, .35); }
     } else if (i === 2) {
       for (let j = 0; j < 5 && sparks.length < 30; j++) sparks.push({ x: rand(.04, .96) * vw, y: rand(top + 20, vh - 90), t: 0, size: rand(7, 15) * unit });
@@ -364,7 +361,7 @@
       if (beats % 2 === 0) ripple(k.x, k.y, .7 + bass);
     }
     if (bass > .55 && beats % 4 === 0) ripple(rand(.15, .85) * vw, rand(.25, .8) * vh, 1.4);
-    if (mode === 'fish') nibble();
+    nibble();
   }
   const sound = () => {
     if (sinceSound > 3 || level < .3) return 'quiet';
@@ -380,7 +377,7 @@
 
   // ---------- fishing ----------
   let rod = { state: 'idle', t: 0 };
-  const dock = () => ({ x: Math.min(150 * unit, vw * .3), y: vh - Math.max(84 * unit, vh * .13) });
+  const dock = () => ({ x: Math.min(150 * unit, vw * .3), y: vh - Math.min(vh * .38, Math.max(vw <= 620 ? 175 : 125, vh * .15)) });
   const tip = () => { const d = dock(), a = Math.atan2(rod.y - d.y || -1, rod.x - d.x || 1), lift = rod.state === 'fight' ? 62 : 96; return { x: d.x + Math.cos(a) * lift * unit, y: d.y + Math.sin(a) * lift * unit }; };
   function cast() {
     casts++;
@@ -452,56 +449,6 @@
       f.phase += dt * 4;
       if (rod.t > 3.6) { release(f); splash(f.x, f.y, 10); rod = { state: 'idle', t: 0 }; }
     }
-  }
-
-  // ---------- feeding on the beat ----------
-  const TRAVEL = 1.7, LANES = 4, LANE_COLOURS = ['#ff8a4c', '#ffb13d', '#3df2b4', '#8cc8ff'], LANE_BAND = [0, 0, 1, 2];
-  let notes = [], lanes = [], lastArrive = 0, lastLane = -1, score = 0, combo = 0, bestCombo = 0, perfect = 0, good = 0, missed = 0;
-  const laneX = i => vw * (.5 + (i - 1.5) * Math.min(.21, 190 * unit / vw));
-  const hitY = () => vh - Math.max(232 * unit, vh * .29);
-  function startBeat() {
-    notes = []; combo = 0; score = 0; lastArrive = time; lastLane = -1;
-    lanes = [BY_ID.kohaku, BY_ID.ogon, BY_ID.asagi, BY_ID.showa].map((v, i) => { const k = makeKoi(v, laneX(i), vh + 140 * unit, .95); k.a = -Math.PI / 2; return k; });
-    lanes.forEach(k => k.spine.forEach((p, i) => { p.x = k.x; p.y = k.y + i * k.len / (N - 1); }));
-  }
-  function laneFor() {
-    const r = [bass / (mood.bass + .05), mid / (mood.mid + .05), high / (mood.high + .05)];
-    const best = r.indexOf(Math.max(...r));
-    let lane = best === 0 ? (Math.random() < .5 ? 0 : 1) : best === 1 ? 2 : 3;
-    if (lane === lastLane) lane = (lane + 1 + Math.floor(Math.random() * 3)) % LANES;
-    return lastLane = lane;
-  }
-  function beatGame(dt) {
-    // Notes are aimed at the next predicted beat that is at least one travel time away.
-    const gap = sinceSound > 2 ? .9 : period;
-    const next = anchor + Math.ceil((Math.max(time + TRAVEL - dt, lastArrive + gap * .7) - anchor) / gap) * gap;
-    if (next - time <= TRAVEL + dt && next > lastArrive + gap * .5) { notes.push({ lane: laneFor(), at: next, done: false }); lastArrive = next; }
-    for (const n of notes) {
-      const left = n.at - time, lane = lanes[n.lane];
-      if (left < .16 && !n.lunged) { n.lunged = true; lane.snap = .001; }
-      if (left <= 0 && !n.done) { n.done = true; splash(laneX(n.lane), hitY(), 7); }
-      if (left <= -.2 && !n.judged) {
-        n.judged = true;
-        const err = Math.min(9, ...heard.map(t => Math.abs(t - n.at))), x = laneX(n.lane), y = hitY() - 46 * unit;
-        if (sinceSound > 2) continue;
-        if (err <= .1) { perfect++; combo++; score += 100 + combo; say('TUYỆT', x, y, '#ffe08a', 26, .8); }
-        else if (err <= .2) { good++; combo++; score += 60; say('Tốt', x, y, '#a8f0d8', 21, .8); }
-        else { missed++; combo = 0; say('lỡ nhịp', x, y, '#9fb6c6', 16, .7); }
-        bestCombo = Math.max(bestCombo, combo);
-        if (combo && combo % 10 === 0) { bloom = Math.min(1, bloom + .15); say(`${combo} liên tiếp!`, vw / 2, hitY() - 120 * unit, '#fff', 30, 1.3); }
-        if (combo === 30 && !dragon) rise();
-      }
-    }
-    notes = notes.filter(n => n.at - time > -.5);
-    lanes.forEach((k, i) => {
-      if (k.snap > 0) { k.snap += dt * 2.6; if (k.snap >= 1) k.snap = 0; }
-      const rest = hitY() + 92 * unit, y = rest - Math.sin(Math.PI * k.snap) * 70 * unit, x = laneX(i) + Math.sin(time * 1.7 + i * 2) * 7 * unit;
-      k.x += (x - k.x) * Math.min(1, dt * 10); k.y += (y - k.y) * Math.min(1, dt * (k.snap ? 16 : 4));
-      k.a = -Math.PI / 2 + Math.sin(time * 2.2 + i) * .16; k.phase += dt * (5 + level * 6); k.amp = .7 + level * .4; k.depth = 1;
-      // These four hold station, so their bodies hang straight below them.
-      k.spine[0].x = k.x; k.spine[0].y = k.y;
-      for (let j = 1; j < N; j++) { const p = k.spine[j]; p.x += (k.x + Math.sin(time * 2.2 + i - j * .35) * j * .9 * unit - p.x) * Math.min(1, dt * (16 - j)); p.y = k.y + j * k.len / (N - 1); }
-    });
   }
 
   // ---------- the dragon gate ----------
@@ -597,35 +544,12 @@
   }
 
   // ---------- scene control ----------
-  const AUTO = { view: 55, fish: 60, beat: 55 };
   const crowd = () => Math.round(clamp(vw * vh / 60000, 8, 14));
-  function setMode(next) {
-    if (mode === 'fish' && rod.fish && rod.state !== 'idle') release(rod.fish);
-    mode = next; modeTime = 0; modeFade = 1; tag = null; texts = []; food = [];
-    rod = { state: 'idle', t: .4 };
-    if (next === 'beat') startBeat(); else { notes = []; lanes = []; }
-  }
-  function select(value) {
-    chosen = value;
-    for (const b of $('modes').querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === value));
-    const next = value === 'auto' ? mode : value;
-    if (next !== mode) setMode(next);
-    modeTime = 0;
-  }
-
   function step(dt) {
-    time += dt; modeTime += dt; modeFade = Math.max(0, modeFade - dt);
+    time += dt;
     listen(dt);
     themeTime += dt; themeFade = Math.max(0, themeFade - dt * .25);
     if (themeTime > 150) { themeTime = 0; theme = (theme + 1) % THEMES.length; themeFade = 1; }
-    // Automatic mode moves on only between actions, so a catch is never cut off.
-    if (chosen === 'auto' && modeTime > AUTO[mode] && !dragon && (mode !== 'fish' || rod.state === 'idle' || modeTime > 100)) setMode({ view: 'fish', fish: 'beat', beat: 'view' }[mode]);
-
-    if (mode === 'view') {
-      foodAuto -= dt;
-      if (foodAuto <= 0) { foodAuto = rand(7, 12); scatter(rand(.2, .8) * vw, rand(.3, .75) * vh, 3); }
-      if (level > .45 && beatGlow > .9 && Math.random() < .06) { const k = pick(koi); if (k && !k.leap && k.y > top + 90 * unit) { k.leap = .001; k.burst = 1; splash(k.x, k.y, 12); } }
-    }
     // One fish to a pellet, so feeding never piles the whole pond into one spot.
     for (const f of food) f.taken = false;
     for (const k of koi) {
@@ -636,8 +560,7 @@
       swim(k, dt, target);
     }
     school(dt);
-    if (mode === 'fish') fishing(dt);
-    if (mode === 'beat') beatGame(dt);
+    fishing(dt);
     dragonStep(dt);
     for (const f of food) f.t += dt;
     food = food.filter(f => !f.gone && f.t < 14);
@@ -704,17 +627,17 @@
     const list = swimmers().sort((a, b) => a.depth - b.depth);
     for (const k of list) drawShadow(k);
     for (const k of list) if (!k.leap) drawHalo(k);
-    for (const k of list) if (!k.leap) drawFish(k, mode === 'beat' && !lanes.includes(k) ? { alpha: .55 } : {});
+    for (const k of list) if (!k.leap) drawFish(k);
     for (const p of shownPads()) { const q = padPlace(p); water.draw(padSheets[p.kind], quad(p.x + 22 * unit, q.y + 34 * unit, q.size, q.a), { shadow: .4, bias: 2.4 }); }
     const rings = ripples.filter(r => r.t >= 0).map(r => [r.x, r.y, (8 + r.t * 74 * r.size) * unit, (1 - r.t) * Math.min(1.2, r.size)]);
     water.surface(causticSheet, { time, unit, beat: beatGlow, kick, mid: MIDDLE.n, high: TREBLE.n, sky: t.sky, light: t.light, ripples: rings });
     for (const k of list) if (k.leap) drawFish(k, { haze: 0 }, 1 + Math.sin(Math.PI * clamp(k.leap, 0, 1)) * .3);
   }
   function swimmers() {
-    const list = mode === 'fish' && rod.fish && rod.state !== 'show' ? [...koi, rod.fish] : [...koi];
-    return mode === 'beat' ? [...list, ...lanes] : list;
+    const list = rod.fish && rod.state !== 'show' ? [...koi, rod.fish] : [...koi];
+    return list;
   }
-  const shownPads = () => mode === 'beat' ? pads.filter(p => p.y < vh * .8 || p.x < vw * .1 || p.x > vw * .9) : pads;
+  const shownPads = () => pads;
   function drawPads() {
     for (const p of shownPads()) {
       const q = padPlace(p);
@@ -847,54 +770,6 @@
     }
     ctx.globalCompositeOperation = 'source-over';
   }
-  // What the pond is hearing right now, and what each colour does.
-  function drawMeter() {
-    meterBox = null;
-    if (!document.body.classList.contains('chill') || document.body.classList.contains('cinema')) return;
-    const w = Math.min(316, vw - 20), h = 84, x = mode === 'fish' ? vw - w - 8 : (vw - w) / 2, y = vh - h - 8;
-    meterBox = { x, y, w, h };
-    panel(x, y, w, h, 16, '#030f15d0', '#ffffff24');
-    const live = source === 'fft';
-    ctx.fillStyle = live ? '#3df2b4' : source === 'bpm' ? '#ffd166' : '#8b9aa0'; ctx.beginPath(); ctx.arc(x + 15, y + 15, 4.5 + (live ? LOW.hit * 2 : 0), 0, TAU); ctx.fill();
-    label(live ? 'FFT đang nghe nhạc' : source === 'bpm' ? 'Không có FFT · theo nhịp gõ' : 'Chưa nghe được nhạc · chạm để bật FFT', x + 27, y + 15, 12.5, '#e8f6f4', 700, 'left');
-    const bx = x + 56, bw = w - 56 - 122;
-    BANDS.forEach((b, i) => {
-      const by = y + 34 + i * 17, on = live || (i === 0 && source === 'bpm');
-      label(b.name, x + 11, by, 12, b.colour, 800, 'left');
-      panel(bx, by - 4, bw, 8, 4, '#ffffff1c');
-      const v = on ? b.n : 0;
-      if (v > .03) panel(bx, by - 4, Math.max(8, bw * v), 8, 4, b.colour);
-      ctx.globalAlpha = .75 + (on ? b.hit : 0) * .25; label(b.does, x + w - 10, by, 11.5, b.colour, 600, 'right'); ctx.globalAlpha = 1;
-    });
-  }
-  function drawBeat() {
-    const hy = hitY(), start = top + 66;
-    for (let i = 0; i < LANES; i++) {
-      const x = laneX(i), colour = LANE_COLOURS[i];
-      ctx.fillStyle = colour;
-      for (let k = 1; k < 11; k++) { ctx.globalAlpha = .34 * (1 - k / 11); ctx.beginPath(); ctx.arc(x, hy - (hy - start) * k / 11, 2.4 * unit, 0, TAU); ctx.fill(); }
-      const band = BANDS[LANE_BAND[i]], v = band.n;
-      ctx.globalCompositeOperation = 'lighter'; glow(x, hy, (96 + v * 90) * unit, .1 + v * .4); ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = .9; ring(x, hy, (26 + v * 12) * unit, colour, 2.4 + band.hit * 3);
-      ctx.globalAlpha = .4; ring(x, hy, (37 + v * 18) * unit, colour, 1.2);
-      ctx.globalAlpha = 1;
-      label(band.name, x, hy + 52 * unit, 12.5, colour, 800);
-    }
-    for (const n of notes) {
-      const left = n.at - time; if (left < 0 || left > TRAVEL) continue;
-      const x = laneX(n.lane), y = lerp(hy, start, left / TRAVEL), r = 12 * unit, colour = LANE_COLOURS[n.lane];
-      const tail = ctx.createLinearGradient(0, y - r * 5, 0, y);
-      tail.addColorStop(0, colour + '00'); tail.addColorStop(1, colour + '99');
-      ctx.fillStyle = tail; ctx.beginPath(); ctx.moveTo(x - r * .8, y); ctx.lineTo(x, y - r * 5); ctx.lineTo(x + r * .8, y); ctx.fill();
-      ctx.globalCompositeOperation = 'lighter'; glow(x, y, r * 6, .55); ctx.globalCompositeOperation = 'source-over';
-      const pearl = ctx.createRadialGradient(x - r * .35, y - r * .4, 1, x, y, r);
-      pearl.addColorStop(0, '#fff'); pearl.addColorStop(.5, colour); pearl.addColorStop(1, colour);
-      ctx.fillStyle = pearl; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
-    }
-    panel(vw / 2 - 100, top + 10, 200, 56, 20, '#04161dbb', '#ffffff1f');
-    label(String(score), vw / 2, top + 29, 23, '#fff', 800);
-    label(sinceSound > 2 ? 'Bật nhạc để tính điểm' : combo > 1 ? `Liên tiếp ×${combo}` : 'Đớp mồi đúng phách', vw / 2, top + 52, 12.5, '#a9d3ca', 600);
-  }
   function render() {
     drawWater();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -907,47 +782,35 @@
       ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a);
       ctx.fillStyle = theme === 2 ? '#dbe8ffaa' : '#ffcddcd8'; ctx.beginPath(); ctx.moveTo(-7 * unit, 0); ctx.bezierCurveTo(-3 * unit, -6 * unit, 7 * unit, -4 * unit, 7 * unit, 0); ctx.bezierCurveTo(7 * unit, 4 * unit, -3 * unit, 6 * unit, -7 * unit, 0); ctx.fill(); ctx.restore();
     }
-    if (mode === 'fish') drawAngler();
-    if (mode === 'beat') drawBeat();
+    drawAngler();
     ctx.globalCompositeOperation = 'lighter';
     for (const d of drops) { ctx.globalAlpha = Math.min(1, d.life * 2); ctx.fillStyle = d.gold ? '#ffd15c' : t.ink; ctx.beginPath(); ctx.arc(d.x, d.y, (d.gold ? 4 : 2.2) * unit, 0, TAU); ctx.fill(); }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     if (dragon) drawDragon();
-    if (mode === 'fish') drawFishingHud();
-    drawMeter();
-    if (mode === 'view' && modeTime < 6 && !dragon && document.body.classList.contains('chill')) { ctx.globalAlpha = clamp(6 - modeTime, 0, 1); label(`${t.name} · chạm mặt nước để rải mồi`, vw / 2, top + 20, 14, '#e6f6f2', 600); ctx.globalAlpha = 1; }
+    if (document.body.classList.contains('chill')) drawFishingHud();
     if (tag) { const k = tag.koi; label(`${k.v.name} · ${Math.round(k.len / unit * .4)} cm`, clamp(k.x, 90, vw - 90), Math.max(top + 20, k.y - 34 * unit), 17, '#ffe08a'); }
     for (const x of texts) {
       const a = clamp((x.life - x.t) * 3, 0, 1), size = x.size * (1 + .25 * Math.max(0, 1 - x.t * 6));
       ctx.globalAlpha = a; label(x.text, clamp(x.x, 100, vw - 100), x.y - x.t * 26, size, x.colour, 800); ctx.globalAlpha = 1;
     }
-    if (modeFade > 0 && chosen === 'auto' && time > 2) { ctx.globalAlpha = modeFade; label(MODE_NAMES[mode], vw / 2, vh * .5, 34, '#fff', 800); ctx.globalAlpha = 1; }
   }
 
   // ---------- controls ----------
   window.startChillMode = () => {
     document.body.classList.add('chill');
     $('deck').hidden = false;
-    $('modes').hidden = false;
+    $('bookButton').hidden = false;
     $('welcomeOverlay').style.display = 'none';
-    modeTime = 0;
     relayout();
   };
   canvas.addEventListener('click', e => {
     if (!document.body.classList.contains('chill')) return;
     if (document.body.classList.contains('cinema')) { document.body.classList.remove('cinema'); relayout(); return; }
     const box = canvas.getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top;
-    const m = meterBox;
-    if (m && x >= m.x && x <= m.x + m.w && y >= m.y && y <= m.y + m.h) {
-      if (source !== 'fft') { const badge = $('outputMix'); (badge && !badge.hidden ? badge : $('tempo'))?.click(); }
-      return;
-    }
-    if (mode === 'beat') return;
     const hit = koi.find(k => k.spine.some(p => Math.hypot(p.x - x, p.y - y) < k.len * .13));
     if (hit) { tag = { koi: hit, t: 0 }; hit.burst = 1; } else scatter(x, y, 5);
   });
-  $('modes').addEventListener('click', e => { const value = e.target.dataset?.mode; if (value) select(value); });
   $('bookButton').onclick = () => {
     const list = $('bookList');
     list.textContent = '';
@@ -968,7 +831,8 @@
   };
   $('bookClose').onclick = () => { $('book').hidden = true; };
 
-  // ---------- loop ----------
+  // Stagger skin generation and texture uploads over the first frames.
+  let arrivals = [];
   function fill() {
     causticSheet = art.caustic(); glowSprite = paintGlow(); lotusSheet = art.lotus();
     padSheets = [art.pad(11, 112), art.pad(29, 128), art.pad(47, 98)];
@@ -979,9 +843,8 @@
     const mine = VARIETIES.filter(v => book[v.id]);
     const starters = ['kohaku', 'sanke', 'ogon', 'showa', 'kohaku', 'asagi', 'platinum', 'benigoi', 'chagoi'].map(id => BY_ID[id]);
     const list = [...starters.slice(0, Math.max(6, crowd() - mine.length)), ...[...mine].sort(() => Math.random() - .5)].slice(0, crowd());
-    koi = list.map((v, i) => makeKoi(v, (.15 + .7 * (i * .618 % 1)) * vw, (.2 + .65 * (i * .755 % 1)) * vh));
-    // Let them settle into natural curves before the first frame.
-    for (let i = 0; i < 150; i++) for (const k of koi) swim(k, 1 / 30);
+    arrivals = list.map((v, i) => () => makeKoi(v, (.15 + .7 * (i * .618 % 1)) * vw, (.2 + .65 * (i * .755 % 1)) * vh));
+    koi = arrivals.splice(0, 3).map(create => create());
   }
   let last = 0;
   function loop(now) {
@@ -990,28 +853,29 @@
     const dt = Math.min(.05, (now - last) / 1000 || 0);
     pace((now - last) / 1000);
     last = now;
-    // The player bar changes height as titles load, so re-measure now and then.
     if (++frameNo % 15 === 0) relayout();
-    step(dt);
+    if (arrivals.length && frameNo % 2 === 0) koi.push(arrivals.shift()());
+    if (document.body.classList.contains('chill')) step(dt);
+    else for (const k of koi) swim(k, dt);
     render();
   }
   addEventListener('resize', relayout);
-  addEventListener('load', () => {
+  function boot() {
+    if (!canvas.clientWidth || !canvas.clientHeight) return requestAnimationFrame(boot);
     relayout();
     fill();
     bookLabel();
-    select('auto');
     requestAnimationFrame(loop);
-  });
-  // For tests: advance without drawing, or jump to a scene.
+  }
+  requestAnimationFrame(boot);
+  // Pond diagnostics.
   window.beatGame = {
     step,
-    mode: select,
     dragon: () => { rise(); },
     frame: dt => { step(dt); render(); },
     fish: () => koi.map(k => ({ x: k.x, y: k.y, a: k.a, len: k.len })),
     textures: () => water ? water.textures() : -1,
-    stats: () => ({ source, quality, bands: BANDS.map(b => +b.n.toFixed(2)), mode, chosen, theme, fish: koi.length, casts, caught, lost, rod: rod.state, species: known(), score, bestCombo, perfect, good, missed, period: +period.toFixed(2), beats, dragons, notes: notes.length, food: food.length, ripples: ripples.length, drops: drops.length,
+    stats: () => ({ source, quality, bands: BANDS.map(b => +b.n.toFixed(2)), mode: 'fish', theme, fish: koi.length, casts, caught, lost, rod: rod.state, species: known(), period: +period.toFixed(2), beats, dragons, food: food.length, ripples: ripples.length, drops: drops.length,
       out: koi.filter(k => !(k.x > -200 && k.x < vw + 200 && k.y > -200 && k.y < vh + 200)).length })
   };
 })();

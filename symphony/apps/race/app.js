@@ -1,6 +1,6 @@
 beatFeel.app({
   title:'Đua Đêm · Fjord',
-  css:['game.css?v=4'],
+  css:['game.css?v=5'],
   html:`
 <canvas id="gameCanvas"></canvas>
 <header><a href="../" aria-label="Kho ứng dụng">‹</a><strong>Đua Đêm</strong><button id="expand" aria-label="Toàn màn hình">⛶</button></header>
@@ -12,5 +12,5 @@ beatFeel.app({
 <small>Chỉ chơi khi xe đã đỗ.</small></div></section>
 <section id="deck" hidden></section>
 `,
-  scripts:['../music/ui.js?v=4','../music/rhythm.js?v=8','../music/android-output.js?v=4','../deck.js?v=2','apps/race/game.js?v=1','../music/player.js?v=9']
+  scripts:['../music/ui.js?v=4','../music/rhythm.js?v=8','../music/android-output.js?v=4','../deck.js?v=2','apps/race/game.js?v=2','../music/player.js?v=9']
 });
