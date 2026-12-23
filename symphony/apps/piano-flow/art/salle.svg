@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1000" preserveAspectRatio="xMidYMid slice">
+  <title>Khán phòng Piano Flow</title>
+  <desc>Gỗ mun, lam tiêu âm xếp cánh quạt và một đường đồng dưới ban công; giữa sân khấu để trống cho đường đàn.</desc>
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2=".94" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#07121e"/><stop offset=".34" stop-color="#142a36"/><stop offset=".68" stop-color="#183541"/><stop offset="1" stop-color="#0a1927"/>
+    </linearGradient>
+    <radialGradient id="stage" cx=".5" cy=".35" r=".72"><stop stop-color="#78958c" stop-opacity=".18"/><stop offset=".64" stop-color="#1b414a" stop-opacity=".03"/><stop offset="1" stop-color="#071220" stop-opacity=".48"/></radialGradient>
+    <linearGradient id="rib" x1="0" y1="0" x2="1" y2=".08"><stop stop-color="#101c2a"/><stop offset=".56" stop-color="#25363b"/><stop offset=".87" stop-color="#1c2e39"/><stop offset="1" stop-color="#142632"/></linearGradient>
+    <linearGradient id="brass"><stop stop-color="#675b4c"/><stop offset=".33" stop-color="#b5a385"/><stop offset=".68" stop-color="#a59477"/><stop offset="1" stop-color="#4c5554"/></linearGradient>
+    <linearGradient id="wall" x1="0" y1="0" x2=".75" y2="1"><stop stop-color="#171e29"/><stop offset=".46" stop-color="#1a3037"/><stop offset="1" stop-color="#101e2b"/></linearGradient>
+    <pattern id="linen" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M1 1h.65m2.2 2.3h.42" fill="none" stroke="#b6c0ae" stroke-opacity=".095" stroke-width=".55"/></pattern>
+    <g id="wing">
+      <path d="M0 0h451c-21 28-36 56-55 100-40 95-69 194-85 329l-20 305-291 150Z" fill="url(#wall)"/>
+      <g fill="url(#rib)" stroke="#263b42" stroke-width="1">
+        <path d="M6 0h62c72 91 121 179 161 294-64-91-132-173-223-232Z"/>
+        <path d="M81 0h65c56 79 97 172 123 279-51-96-103-175-157-223Z"/>
+        <path d="M157 0h67c38 85 63 165 77 252-35-79-69-138-110-193Z"/>
+        <path d="M238 0h60c21 71 33 139 35 209-18-65-41-125-69-172Z"/>
+        <path d="M310 0h52c6 58 8 111 4 164-7-48-17-94-31-137Z"/>
+        <path d="M373 0h56c-7 36-17 71-31 107-1-28-2-58-8-82Z"/>
+      </g>
+      <g fill="none" stroke-linecap="round">
+        <path d="M38 28c77 79 141 160 182 247m-100-252c59 83 100 160 128 231m-56-244c44 77 71 143 85 193M273 10c24 54 40 105 48 153" stroke="#7e8c82" stroke-opacity=".20" stroke-width="1.4"/>
+        <path d="M450-13C365 107 321 246 301 427c-8 77-10 171-13 246" stroke="#0b1722" stroke-width="8"/>
+        <path d="M449-13C365 107 318 253 299 424c-7 62-10 142-14 199" stroke="url(#brass)" stroke-opacity=".39" stroke-width="1.8"/>
+        <path d="M0 375c66 18 140 57 229 126l-13 56C130 514 59 487 0 475" fill="#12232e" stroke="#26343b"/>
+        <path d="M0 386c65 17 139 58 219 117" stroke="#ad9878" stroke-opacity=".31" stroke-width="2"/>
+        <path d="M0 409c65 18 129 51 194 96m-194-80c56 14 105 39 147 63" stroke="#78827a" stroke-opacity=".22"/>
+        <path d="M0 623c66 7 135 31 210 77l-5 45C117 708 57 698 0 691Z" fill="#112632" stroke="#223c42"/>
+        <path d="M0 632c74 10 135 33 197 70m-197-53c51 7 93 19 134 36" stroke="#b49c75" stroke-opacity=".25"/>
+      </g>
+      <g transform="translate(221 341)" opacity=".66">
+        <path d="M-11 55h22v5h-22zm6-3v-4H5v4" fill="#605b4b"/>
+        <path d="M-8 44V13m8 35V0m8 44V19" fill="none" stroke="#5b6257" stroke-width="4.3" stroke-linecap="round"/>
+        <path d="M-8 36V14m8 24V1m8 28v-9" fill="none" stroke="#c1af8d" stroke-width="1.7" stroke-linecap="round"/>
+      </g>
+    </g>
+  </defs>
+  <path fill="url(#night)" d="M0 0h1200v1000H0z"/><path fill="url(#stage)" d="M0 0h1200v1000H0z"/>
+  <path fill="url(#linen)" d="M0 0h1200v1000H0z"/>
+  <g fill="none" stroke="#72827b" opacity=".18"><path d="M315-3q285 213 570 0m-505 0q220 139 440 0m-357 0q137 77 274 0" stroke-width="1.2"/><path d="M332-5q268 185 536 0" stroke-width=".65"/></g>
+  <use href="#wing"/><use href="#wing" transform="translate(1200) scale(-1 1)"/>
+  <path d="M0 879c142-49 239-80 334-93m866 93c-142-49-239-80-334-93" fill="none" stroke="#aaa68c" stroke-width="1.4" opacity=".12"/>
+  <path d="M0 891c111-40 208-70 296-87m904 87c-111-40-208-70-296-87" fill="none" stroke="#5b7e79" opacity=".18"/>
+</svg>

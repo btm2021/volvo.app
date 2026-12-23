@@ -1,0 +1,15 @@
+:root{--pf-ink:#e8e5d6;--accent:#dfbf88;color-scheme:dark;background:#0a1521}
+body.piano-flow{--pf-head:clamp(54px,7.1vh,72px);--pf-bottom:0px;background:#0a1521;color:var(--pf-ink)}
+body.piano-flow.pf-dock:not(.cinema){--pf-bottom:calc(var(--dock,0px) + max(10px,env(safe-area-inset-bottom)))}
+.piano-flow .pf-head{position:fixed;inset:0 0 auto;height:var(--pf-head);display:flex;align-items:center;gap:9px;padding:4px max(12px,3vw);background:linear-gradient(110deg,#0d1d28,#172c39 56%,#0e2130);border-bottom:1px solid #b9bcb12d;color:#f4ead5;z-index:7}
+.piano-flow .pf-head a,.piano-flow .pf-head button{border:1px solid #d0c8a737;background:#eceddf0a;color:inherit;min-width:40px;min-height:40px;border-radius:50%;padding:4px;line-height:1}
+.piano-flow .pf-head #pfMusic{padding:5px 14px;min-width:60px;border-radius:22px;font-size:13px}
+.piano-flow .pf-head #pfMusic[aria-expanded=true]{border-color:#bcac87a6}
+.pf-title{margin-right:auto;min-width:0}.pf-title strong{display:block;font:500 clamp(23px,4.5vw,33px)/1.01 Georgia,serif;font-variant-numeric:lining-nums;letter-spacing:-.04em}.pf-title small{display:block;margin-top:3px;font:500 10px/1.15 system-ui;color:#c4c8c2}
+#pfStage{position:fixed;inset:var(--pf-head) 0 var(--pf-bottom);overflow:hidden;background:#0a1521 url('art/salle.svg?v=concert-1') center center/cover no-repeat;isolation:isolate}
+#pfCanvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:manipulation;user-select:none}
+#pfCanvas:focus-visible{outline:2px solid #c3a77b;outline-offset:-3px}
+.piano-flow:not(.pf-dock) #deck,.piano-flow.cinema #deck{display:none}
+.piano-flow #deck :is(#tempo,#outputMix){display:none!important}
+.piano-flow #deck{--accent:#b5dcd1}
+@media(max-height:420px){body.piano-flow{--pf-head:43px}.pf-title strong{font-size:21px}.pf-title small{font-size:9px;margin-top:1px}.piano-flow .pf-head a,.piano-flow .pf-head button{min-height:35px;min-width:35px}}
