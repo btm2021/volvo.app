@@ -5,7 +5,7 @@
 // Each apps/<id>/app.js calls beatFeel.app() with its styles, markup and scripts.
 (()=>{
   const query=new URLSearchParams(location.search), asked=query.get('app')||'';
-  const available=['piano-flow','symphony','bricks','defense','race','aquarium','koi','snake','blocks','pinball','prism'];
+  const available=['osu-flow','piano-flow','symphony','bricks','defense','race','aquarium','koi','snake','blocks','pinball','prism'];
   if(asked && !available.includes(asked)){location.replace('../#beat');return;}
   const id=asked||'symphony';
   const script=src=>'<script src="'+src+'"><\/script>';
@@ -44,7 +44,7 @@
     document.write(css.map(href=>'<link rel="stylesheet" href="'+href+'">').join('')+
       '<body>'+html+scripts.map(script).join(''));
   }};
-  const revision='piano-flow-3-'+(nativeMusic?'shared-1-':'')+(query.get('v')||'3');
+  const revision='orbit-pulse-4-'+(nativeMusic?'shared-1-':'')+(query.get('v')||'3');
   document.write(script('apps/'+id+'/app.js?v='+encodeURIComponent(id==='aquarium'?'ravine-2-'+revision:id==='snake'?'silk-1-'+revision:revision)));
 })();
 </script>

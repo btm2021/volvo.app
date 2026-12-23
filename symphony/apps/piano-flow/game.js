@@ -4,8 +4,8 @@
 (() => {
   'use strict';
   const $=id=>document.getElementById(id), canvas=$('pfCanvas'),stage=$('pfStage'),ctx=canvas.getContext('2d');
-  const body=document.body,button=$('pfMusic'),demoButton=$('pfDemo'),art=window.PianoFlowStage;
-  let motion=window.FjordMusicMotion.create(),demo=null;
+  const body=document.body,button=$('pfMusic'),art=window.PianoFlowStage;
+  const motion=window.FjordMusicMotion.create();
   const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)), lerp=(a,b,v)=>a+(b-a)*v;
   const damp=(x,y,hz,dt)=>lerp(x,y,1-Math.exp(-hz*dt));
   const unit=(n)=>Number.isFinite(n)?clamp(n):0;
@@ -220,7 +220,7 @@
   function step(dt,m,raw){
     time+=dt;s.m=m;s.reduce=reduced.matches;
     for(let i=hitFx.length-1;i>=0;i--){const e=hitFx[i];e.age+=dt;if(e.age>=e.life)hitFx.splice(i,1);}
-    if(!demo&&time>=nextTrackCheck){
+    if(time>=nextTrackCheck){
       nextTrackCheck=time+.36;
       const id=window.rhythm?.transport?.()?.trackId??null;
       if(track!==undefined&&track!==id)clearEars();track=id;
@@ -256,84 +256,11 @@
     w=x;h=y;dpr=d;canvas.width=Math.max(1,Math.round(w*d));canvas.height=Math.max(1,Math.round(h*d));
     ctx?.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);art.resize(w,h,d);
   }
-  // Visual audition only. The generator is not constructed at all until an
-  // ordinary desktop visitor explicitly turns on the labelled Demo button.
-  // Its output has the same normalized contract as native FFT, not audio.
-  function canDemo(){
-    const nav=window.navigator||{},ua=nav.userAgent||'';
-    return !!demoButton&&!!ua&&!window.beatFeel?.nativeMusic&&!window.FjordMusic&&!window.VolvoCockpit&&!window.AndroidVolvoSteering&&
-      !/FjordBeatHost\/|Android|iPhone|iPad|iPod|Mobile/i.test(ua)&&nav.userAgentData?.mobile!==true&&
-      !(/^Mac/.test(nav.platform||'')&&(nav.maxTouchPoints||0)>1);
-  }
-  function demoSpectrum(){
-    // Original eight-bar visual pattern: round low drums, moving piano
-    // arpeggios and two answers of brushed metallic highs. No Web Audio,
-    // oscillator, media permission, server request, or playback command.
-    const score=[
-      [[0,8],[2,6,10,14],[0,2,4,6,8,10,12,14]],
-      [[0,6,10],[2,5,9,13],[2,4,7,10,12,14,15]],
-      [[0,8,12],[1,4,7,11,14],[0,3,6,8,11,14]],
-      [[0,6,12],[2,7,10,14,15],[2,6,9,11,12,13,14,15]],
-      [[0,10],[3,7,11],[0,4,8,12]],
-      [[0,8,11],[1,4,6,9,13],[2,4,6,8,10,12,14]],
-      [[0,6,8,14],[2,5,9,12,15],[0,2,4,7,8,10,13,14]],
-      [[0,5,10],[1,4,7,11,13],[0,2,4,6,9,10,11,12,14,15]]
-    ];
-    const shapes=score.map((_,i)=>{
-      const row=new Float32Array(120),centers=[3+i%3,13+[0,3,1,7,0,5,2,8][i],30+i%6];
-      for(let k=0;k<3;k++)for(let j=0;j<40;j++){
-        const z=(j-centers[k])/[4.3,6.1,5.4][k];row[k*40+j]=1/(1+z*z*z*z);
-      }return row;
-    });
-    const bands=new Float32Array(40),packet={bass:0,mid:0,high:0,beat:false,detail:{bands,energy:0}};
-    let elapsed=0,lastLow=-1;
-    const rate=112/60*4; // sixteenth-note units / second; not offered as the active song's BPM
-    function lastStrike(bar,slot,voice){
-      for(let back=0;back<2;back++){
-        const b=bar-back;if(b<0)return -1;
-        const row=score[b%8][voice],limit=back?15:slot;
-        for(let i=row.length-1;i>=0;i--)if(row[i]<=limit)return b*16+row[i];
-      }return -1;
-    }
-    const hit=(age,rise,release)=>age<0?0:(1-Math.exp(-age/rise))*Math.exp(-age/release);
-    return {sample(dt){
-      elapsed+=dt;const pos=elapsed*rate,bar=Math.floor(pos/16),slot=Math.floor(pos)%16,shape=shapes[bar%8];
-      const low=lastStrike(bar,slot,0),mel=lastStrike(bar,slot,1),top=lastStrike(bar,slot,2);
-      const age=k=>k<0?-1:(pos-k)/rate;
-      const ramp=1-Math.exp(-elapsed*6),swell=.83+.17*Math.sin(pos*Math.PI/32),soft=bar%8===4?.74:1;
-      packet.bass=ramp*soft*(.045+.92*hit(age(low),.014,.19)*(.91+.09*Math.cos(low*.8)));
-      packet.mid=ramp*swell*(.065+.81*hit(age(mel),.031,.31)*(.80+.20*Math.cos(mel*.69)));
-      packet.high=ramp*soft*(.024+.88*hit(age(top),.008,.096)*(.68+.32*Math.abs(Math.sin(top*.9+.45))));
-      packet.beat=low>=0&&low!==lastLow;lastLow=low;
-      for(let j=0;j<40;j++){
-        const ripple=.79+.21*Math.cos(pos*.56+j*.92);
-        bands[j]=clamp(ripple*(packet.bass*shape[j]+packet.mid*shape[40+j]+packet.high*shape[80+j]));
-      }
-      packet.detail.energy=.43*packet.bass+.34*packet.mid+.23*packet.high;
-      return packet;
-    }};
-  }
-  function selectDemo(on){
-    if(on&&!canDemo())return;
-    demo=on?demoSpectrum():null;
-    // Keep choreography and trails. Reset just the onset detector so a
-    // discontinuity between two different data sources is not a false hit.
-    motion=window.FjordMusicMotion.create();wasValid=hadDetail=false;
-    prev.fill(0);flux.fill(0);onsets.fill(0);peaks.fill(0);bandPeaks.fill(0);lastOnset.fill(-Infinity);
-    if(demoButton){
-      demoButton.setAttribute('aria-pressed',String(!!demo));
-      demoButton.textContent=demo?'Demo · bật':'Demo';
-      demoButton.title=demo?'FFT đang mô phỏng, không phát nhạc. Bấm để tắt.':'Thử phổ FFT mô phỏng trên máy tính, không phát nhạc';
-      demoButton.setAttribute('aria-label',demo?'Tắt Demo FFT mô phỏng':'Bật Demo FFT mô phỏng, không phát nhạc');
-    }
-  }
-  if(demoButton&&canDemo())demoButton.addEventListener('click',()=>selectDemo(!demo));
   function tick(ts){
     raf=0;if(!present||document.hidden)return;
     const dt=prior===null?1/60:clamp((ts-prior)*.001,0,.072);prior=ts;
     // Exactly one active source per rendered frame. Native always reads the car.
-    if(demo&&!canDemo()){selectDemo(false);if(demoButton)demoButton.hidden=true;}
-    const raw=demo?demo.sample(dt):(window.fjordOutput?.sample()??null),m=motion.update(raw,dt,ts*.001);
+    const raw=window.fjordOutput?.sample()??null,m=motion.update(raw,dt,ts*.001);
     step(dt,m,raw);if(ctx)art.paint(ctx,s);raf=requestAnimationFrame(tick);
   }
   function run(){if(raf)cancelAnimationFrame(raf);raf=0;prior=null;if(present&&!document.hidden)raf=requestAnimationFrame(tick);}
@@ -364,7 +291,7 @@
   document.addEventListener('visibilitychange',()=>{release();if(document.hidden)clearEars();run();});
   window.addEventListener('pagehide',()=>{present=false;release();clearEars();run();});
   window.addEventListener('pageshow',()=>{present=true;run();});
-  body.classList.add('piano-flow','chill');body.classList.remove('pf-dock');
+  body.classList.add('piano-flow','chill','pf-dock');
   function dock(){
     const open=body.classList.contains('pf-dock')&&!body.classList.contains('cinema');
     button.setAttribute('aria-expanded',String(open));button.title=open?'Ẩn trình phát nhạc':'Mở trình phát nhạc';
