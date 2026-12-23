@@ -20,3 +20,19 @@
 #laneTools>div{display:flex;gap:4px}#laneTools button{min-height:40px;min-width:46px;padding:5px 10px;border-radius:16px;font-size:13px}
 #laneTools button[aria-pressed=true],#laneTools button[aria-expanded=true]{outline:1px solid currentColor}
 @media(max-height:485px){.lanePlaying{--head:46px}#laneStage{top:calc(var(--head) + 29px);bottom:calc(var(--bottom-deck) + 45px)}#laneHud small{font-size:9px}#laneHud #laneScore{font-size:17px}#laneMode{font-size:12px;margin-top:0}#laneTools{min-height:34px;bottom:calc(var(--bottom-deck) + 3px)}#laneTools button{min-height:36px}#laneKeys{min-height:28px}#laneKeys span{display:none}}
+
+/* A distinct performer switch, not a shortcut that changes the music source. */
+#laneTools .laneSwitch{display:inline-flex;align-items:center;gap:1px;flex:none;border:1px solid currentColor;border-radius:17px;padding:2px}
+#laneTools .laneSwitch button{min-height:34px;border:0;border-radius:13px;white-space:nowrap}
+#laneTools .laneSwitch button[aria-pressed=true]{background:var(--accent);color:#24282b;outline:0;font-weight:750}
+#laneTools .laneSwitch button[aria-pressed=false]{background:transparent;color:inherit}
+#laneTools .laneSwitch button:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
+@media(max-width:620px){
+  #laneTools{flex-wrap:wrap;gap:4px;justify-content:center}
+  #laneHint{flex:1 0 100%;max-width:100%;min-height:1.2em;margin:0;text-align:center}
+  #laneStage{bottom:calc(var(--bottom-deck) + 78px + env(safe-area-inset-bottom))}
+}
+@media(max-height:450px) and (min-width:510px){
+  #laneTools{flex-wrap:nowrap;justify-content:space-between}#laneHint{flex:1 1 auto;text-align:left}
+  #laneStage{bottom:calc(var(--bottom-deck) + 49px + env(safe-area-inset-bottom))}
+}

@@ -12,14 +12,23 @@
     const keys=[...document.querySelectorAll('#laneKeys button')], held=new Uint8Array(4), flashes=new Float32Array(4);
     const fingers=new Map(),known=new Map();let notes=[];
     const fresh=()=>({score:0,combo:0,best:0,hits:0,misses:0});
-    const records={real:fresh(),practice:fresh()};let rec=records.real;
+    // Auto is a performance, not a high-score cheat. Keep four independent sessions.
+    const records={manual:{real:fresh(),practice:fresh()},auto:{real:fresh(),practice:fresh()}};
+    const autoButton=$('laneAuto'),manualButton=$('laneManual'),roleEl=$('laneRole');
+    let automatic=!!autoButton,autoOff=[];
+    const record=()=>records[automatic?'auto':'manual'][practice?'practice':'real'];
+    let rec=automatic?records.auto.real:records.manual.real;
     let started=false,practice=false,raf=0,last=null,epoch=-1,locked=false,source='waiting',frame=null;
     let planAt=-Infinity,firstPlayable=Infinity,hint='',hintUntil=-Infinity,lead=1300,lastWrong=-Infinity;
     let W=1,H=1,dpr=1;
     const speak=(s,ms=900)=>{hint=s;hintUntil=performance.now()+ms;copy($('laneHint'),s)};
     const most=()=>spec.progress?spec.progress(rec):('Chuỗi '+rec.combo);
     function redrawHud(){
-      copy($('laneScore'),String(rec.score));copy($('laneChain'),most());
+      copy($('laneScore'),String(automatic?rec.hits:rec.score));
+      copy($('laneChain'),automatic?'Nhịp đã diễn':most());
+      if(roleEl)copy(roleEl,automatic?'Đang tự chơi':'Chơi tay · Điểm riêng');
+      autoButton?.setAttribute('aria-pressed',String(automatic));
+      manualButton?.setAttribute('aria-pressed',String(!automatic));
       copy($('laneMode'),source==='practice'?'Luyện riêng · '+spec.practiceBpm+' BPM':
         source==='chart'?'Bản nhịp theo bài':locked?'Theo nhịp FFT · '+Math.round(60000/frame.periodMs)+' BPM':
         motion.frame.active?'Đang dò nhịp FFT':'Chờ nhịp từ nhạc');
@@ -27,14 +36,15 @@
       copy($('lanePractice'),practice?'Về nhạc':'Luyện');
     }
     function clearCues(){
-      notes=[];known.clear();fingers.clear();held.fill(0);flashes.fill(0);
+      notes=[];known.clear();autoOff=[];fingers.clear();held.fill(0);flashes.fill(0);
       for(const key of keys)delete key.dataset.down;planAt=-Infinity;lastWrong=-Infinity;
     }
     function markMiss(note,reason){
-      if(note)note.status='done';rec.combo=0;rec.misses++;speak(reason||'Lỡ nhịp',560);
+      if(note)note.status='done';if(automatic)return;rec.combo=0;rec.misses++;speak(reason||'Lỡ nhịp',560);
     }
     function pay(note,result,bonus=0){
       if(!result||!result.grade||result.grade==='Miss')return;
+      if(automatic){note.status='done';rec.hits++;return}
       note.status='done';rec.combo++;rec.hits++;rec.best=Math.max(rec.best,rec.combo);
       const pts=result.points+bonus;rec.score+=pts;
       speak((note.hold?'Giữ trọn':note.chord?'Hợp âm':gradeVN[result.grade])+' · +'+pts,650);
@@ -68,7 +78,7 @@
       else pay(target,result,target.chord?30:0);
     }
     function lower(id,lane,now){
-      if(!Number.isInteger(lane)||lane<0||lane>3||fingers.has(id))return;
+      if(automatic||!Number.isInteger(lane)||lane<0||lane>3||fingers.has(id))return;
       fingers.set(id,lane);held[lane]++;flashes[lane]=1;keys[lane].dataset.down='true';pick(lane,now);
     }
     function lift(id,now,cancel=false){
@@ -83,6 +93,38 @@
       }
     }
     function clearInput(){fingers.clear();held.fill(0);keys.forEach(k=>delete k.dataset.down)}
+    // Drive the same rendered lane, bridge flare and pressed key as a real
+    // finger. Chords press all their lanes together; long notes stay visibly
+    // depressed until their actual tail. No timers or synthetic beats.
+    function autoKeys(mask,down){
+      for(let i=0;i<4;i++)if(mask&(1<<i)){
+        if(down){held[i]++;flashes[i]=1;keys[i].dataset.down='true'}
+        else{held[i]=Math.max(0,held[i]-1);if(!held[i])delete keys[i].dataset.down}
+      }
+    }
+    function perform(now){
+      for(let i=autoOff.length-1;i>=0;i--){
+        const item=autoOff[i];if(now<item.end)continue;
+        autoKeys(item.mask,false);autoOff.splice(i,1);
+      }
+      for(const n of notes){
+        if(n.epoch!==epoch)continue;
+        if(n.status==='holding'){
+          if(now<n.end)continue;
+          autoKeys(n.mask,false);
+          const release=clock.judge(n.end,now,n.epoch);
+          if(release?.grade&&release.grade!=='Miss')pay(n,n.result);
+          else n.status='discarded';
+          continue;
+        }
+        if(n.status!=='open'||now<n.at)continue;
+        const onset=clock.judge(n.at,now,n.epoch);
+        if(!onset?.grade||onset.grade==='Miss'){n.status='discarded';continue}
+        autoKeys(n.mask,true);
+        if(n.hold){n.status='holding';n.result=onset}
+        else{pay(n,onset);autoOff.push({mask:n.mask,end:now+cap(frame.periodMs*.21,76,135)})}
+      }
+    }
     function schedule(now){
       if(now-planAt<60)return;planAt=now;
       const upcoming=clock.upcoming(10,0);
@@ -117,7 +159,8 @@
       frame=f;
       if(ready){
         lead=cap(f.periodMs*3.05,900,1810);schedule(now);
-        for(const n of notes){
+        if(automatic)perform(now);
+        else for(const n of notes){
           if(n.status==='holding'&&now>=n.end+(spec.releaseAccent?100:0)){
             if(held.some((v,i)=>v&&(n.mask&(1<<i))))pay(n,n.result,40);
             else n.status='discarded';
@@ -130,11 +173,11 @@
       }
       for(let i=0;i<4;i++)flashes[i]=Math.max(0,flashes[i]-dt*4.8);
       if(now>hintUntil){
-        const msg=ready?spec.hint:(envelope.active?'Chờ vài phách trống đều…':'Mở nhạc có FFT, hoặc chọn Luyện để chơi ngay.');
+        const msg=ready?(automatic?(spec.autoHint||'Đang tự trình diễn. Chọn Chơi tay để tự đánh.'):spec.hint):(envelope.active?'Chờ vài phách trống đều…':'Mở nhạc có FFT, hoặc chọn Luyện để chơi ngay.');
         if(msg!==hint){hint=msg;copy($('laneHint'),msg)}
       }
       redrawHud();
-      if(pen)spec.paint(pen,{W,H,now,dt,notes,lead,m:envelope,frame:f,held,flashes,rec,reduce:damp.matches});
+      if(pen)spec.paint(pen,{W,H,now,dt,notes,lead,m:envelope,frame:f,held,flashes,rec,automatic,reduce:damp.matches});
     }
     function resize(){
       if(!started)return;const b=stage.getBoundingClientRect();
@@ -153,8 +196,17 @@
       if(raf)cancelAnimationFrame(raf);raf=0;last=null;locked=false;epoch=-1;clock.reset();clearCues();
       if(started&&!document.hidden)raf=requestAnimationFrame(tick);
     }
+    function control(value){
+      if(automatic===value)return;
+      automatic=value;clearCues();rec=record();
+      // Keep the rhythm clock running, but never inherit a held key, missed
+      // target, or already-due preview from the outgoing performer.
+      firstPlayable=performance.now()+cap((frame?.periodMs||540)*.94,390,740);hint='';hintUntil=0;redrawHud();
+    }
+    if(autoButton)autoButton.onclick=()=>control(true);
+    if(manualButton)manualButton.onclick=()=>control(false);
     function setPractice(value){
-      practice=value;clearCues();rec=value?records.practice:records.real;clock.setPractice(value);
+      practice=value;clearCues();rec=record();clock.setPractice(value);
       epoch=-1;locked=false;hintUntil=0;redrawHud();
     }
     window.startChillMode=()=>{
@@ -175,7 +227,7 @@
       return spec.laneAt(x,y,W,H);
     };
     stage.addEventListener('pointerdown',e=>{
-      if(!started||e.button!==0)return;const btn=e.target.closest?.('[data-lane]');
+      if(!started||automatic||e.button!==0)return;const btn=e.target.closest?.('[data-lane]');
       const k=btn?Number(btn.dataset.lane):laneAt(e);if(k<0)return;
       e.preventDefault();try{stage.setPointerCapture(e.pointerId)}catch{}lower(e.pointerId,k,performance.now());
     });
@@ -194,11 +246,11 @@
     };
     document.addEventListener('keydown',e=>{
       if(e.code==='Escape')deckState();
-      if(!started||e.repeat||document.querySelector('dialog[open]')||e.target.closest?.('input,select,textarea'))return;
+      if(!started||automatic||e.repeat||document.querySelector('dialog[open]')||e.target.closest?.('input,select,textarea'))return;
       const k=physical(e);if(k<0)return;e.preventDefault();lower('key'+e.code,k,performance.now());
     });
     document.addEventListener('keyup',e=>lift('key'+e.code,performance.now()));
-    window.addEventListener('blur',()=>{clearInput();for(const n of notes)if(n.status==='holding')n.status='discarded'});
+    window.addEventListener('blur',()=>{if(automatic)return;clearInput();for(const n of notes)if(n.status==='holding')n.status='discarded'});
     document.addEventListener('visibilitychange',restart);window.addEventListener('pageshow',e=>{if(e.persisted)restart()});
     window.addEventListener('resize',resize);new ResizeObserver(resize).observe(stage);
     return {setChart(value){return clock.setChart(value)}};

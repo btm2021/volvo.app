@@ -75,7 +75,7 @@
       const broad=[m.bass,m.mid,m.mid,m.high][k];
       c.beginPath();for(let j=0;j<=22;j++){
         const u=j/22,q=m.detail?m.detail.bands[Math.min(39,Math.round(39*u))]:broad;
-        const bend=Math.sin(Math.PI*u)*Math.sin(j*1.1+k+now*.013)*(q*.9+flashes[k]*1.5+m.pulse*.6)*soft*Math.min(w*.012,6);
+        const bend=Math.sin(Math.PI*u)*Math.sin(j*1.1+k+now*.013)*(q*.9+flashes[k]*1.5+(f.held[k]?.48:0)+m.pulse*.6)*soft*Math.min(w*.012,6);
         const xx=x(k,u,w)+bend,yy=y(u,h);if(!j)c.moveTo(xx,yy);else c.lineTo(xx,yy)
       }
       c.globalAlpha=.28+.48*broad+.22*flashes[k];c.strokeStyle=laneColour[k];c.lineWidth=.95+.8*m.pulse;c.stroke()
@@ -106,10 +106,15 @@
     for(let k=0;k<4;k++){
       const t=flashes[k]+(f.held[k]?.12:0);if(t<.02)continue;
       const xx=x(k,1,w);c.globalAlpha=t*.62;c.strokeStyle=laneColour[k];c.lineWidth=1.4;
-      c.beginPath();c.ellipse(xx,bar,Math.min(30,w*.060)*(1+.25*(1-t)),3+4*t,0,0,TAU);c.stroke()
+      c.beginPath();c.ellipse(xx,bar,Math.min(30,w*.060)*(1+.25*(1-t)),3+4*t,0,0,TAU);c.stroke();
+      // A pluck travels back up its own string from the brass bridge.
+      const at=clamp(1-(1-clamp(flashes[k],0,1))*.26,.74,1),px=x(k,at,w),py=y(at,h);
+      c.globalAlpha=Math.min(.84,flashes[k]*.80)*soft;c.strokeStyle='#ffebc8';c.lineWidth=1.8;
+      c.beginPath();c.moveTo(px-3.3,py);c.quadraticCurveTo(px,py-3.4,px+3.3,py);c.stroke()
     }c.globalAlpha=1;
   }
   window.openLaneInstrument({practiceBpm:100,sweep:true,wrongKey:false,
+    autoHint:'Đàn tự gảy và giữ dây theo bài. Chọn Chơi tay để vào đàn.',
     hint:'Gõ, quét hai dây cho hợp âm hoặc giữ nốt có đuôi.',
     pattern(index){
       const t=((index%16)+16)%16,lane=riff[t];
