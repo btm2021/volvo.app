@@ -1,0 +1,26 @@
+:root{--accent:#f9c76d}
+#fightWorld{position:fixed;inset:58px 0 calc(var(--dock,0px) + max(9px,env(safe-area-inset-bottom))) 0;overflow:hidden;isolation:isolate;background:#202642}
+.cinema #fightWorld{inset:0}
+#fightWorld #gameCanvas{position:absolute;inset:0;width:100%;height:100%}
+#fightWorld+header{background:linear-gradient(100deg,#161a31f5,#292a4de0)}
+#fightPractice{font-size:13px;border:1px solid #b3bad690;border-radius:10px;color:#e9e7dd}
+#fightPractice[aria-pressed=true]{color:#fae4a6;border-color:#e6bd6d}
+#fightHud{position:absolute;z-index:1;pointer-events:none;top:7px;left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:space-between;gap:10px;width:min(95%,760px);font-family:system-ui;color:#fff1d9;text-shadow:0 1px 4px #171627}
+#fightHud small{display:block;font:750 clamp(9px,2vw,11px)/1.1 system-ui;color:#e9c991;letter-spacing:.055em}
+#fightHud b{display:block;font:800 clamp(13px,3vw,20px)/1.25 system-ui;font-variant-numeric:tabular-nums}
+#fightMeters{display:grid;grid-template-columns:auto auto;gap:8px;font:600 11px system-ui}
+#fightMeters label{display:grid;gap:1px}#fightMeters meter{width:clamp(30px,9vw,83px);height:9px;accent-color:#a8e2d2}
+#fightTotals{text-align:right}
+#fightKeys{position:absolute;z-index:2;left:50%;bottom:5px;transform:translateX(-50%);width:min(94%,520px);display:flex;gap:9px}
+#fightKeys button{min-height:44px;flex:1;border:2px solid #151830;border-radius:8px;box-shadow:0 3px 0 #101124;font:800 clamp(14px,2.6vh,19px)/1 system-ui;color:#1a2035;touch-action:manipulation;user-select:none}
+#fightKeys i{display:inline;font-style:normal;height:auto;background:none;font-size:1.27em}
+#fightHit{background:#ffd166}#fightEvade{background:#8edcd8}#fightKeys button:focus-visible{outline:3px solid white}
+#fightRestore{display:none;position:absolute;right:10px;bottom:56px;z-index:2;background:#121729bf;min-height:42px;min-width:42px}
+.cinema #fightRestore{display:block}
+#fightEnd{position:absolute;inset:0;z-index:3;display:grid;place-content:center;justify-items:center;gap:12px;text-align:center;padding:14px;background:#14172de8}
+#fightEnd strong{font-size:clamp(24px,7vw,42px);color:#ffcb69}#fightEnd p{color:#e6dfd5;max-width:29em}
+.fightCover{--game-cover:url('../../../art/games/rhythm-fight-cover.svg')}
+#welcomeOverlay.fightCover{background:linear-gradient(transparent,#17192e 80%),url('../../../art/games/rhythm-fight-cover.svg') center/cover}
+#welcomeOverlay.fightCover h1 span{color:#ffc969}
+@media(max-width:430px){#fightMeters{gap:5px;font-size:10px}#fightHud{gap:6px}}
+@media(max-height:440px){#fightWorld{top:47px}#fightHud{top:3px}#fightKeys button{min-height:38px}}

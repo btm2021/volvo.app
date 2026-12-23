@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="640" viewBox="0 0 960 640" fill="none"><title>Đấu Nhịp · Sàn cộng hưởng</title>
+<defs>
+  <linearGradient id="sky" x1="0" y1="0" x2=".85" y2="1"><stop stop-color="#262c4b"/><stop offset=".60" stop-color="#454a6c"/><stop offset="1" stop-color="#b77a79"/></linearGradient>
+  <linearGradient id="gold" x2=".7" y2="1"><stop stop-color="#ffdea0"/><stop offset=".60" stop-color="#f1bd64"/><stop offset="1" stop-color="#c88a60"/></linearGradient>
+  <linearGradient id="jacket" x2=".7" y2="1"><stop stop-color="#f39667"/><stop offset="1" stop-color="#c75948"/></linearGradient>
+  <pattern id="dots" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.25" fill="#ffe6b9" opacity=".37"/></pattern>
+  <pattern id="grill" width="7" height="7" patternUnits="userSpaceOnUse"><path d="M-2 1 1-2m0 7 9-9M5 9l5-5" stroke="#22253b" stroke-width="2"/></pattern>
+  <clipPath id="discClip"><circle cx="681" cy="261" r="193"/></clipPath>
+</defs>
+<path d="M0 0h960v640H0z" fill="url(#sky)"/>
+<circle cx="681" cy="261" r="193" fill="#db9581"/>
+<g clip-path="url(#discClip)"><path fill="url(#dots)" d="M482 60h400v405H482z"/><path d="m497 355 384-181m-342 203 337-151m-290 174 282-115" stroke="#edb39a" stroke-width="11" opacity=".53"/></g>
+<path d="M0 454V309h28v-14h31v36h27v-51h17v-24h46v38h28v35h53v-71h35v-21h15v28h26v63h30v-35h19v-16h38v58h29v-40h36v-34h19v10h32v62h37v-46h57v24h21v-42h49v12h29v49h37v-59h17v-20h22v10h29v68h28v-38h24v-13h32v38h37v-68h27v-38h13v45h21v51h37v-32h33v155z" fill="#42465e"/>
+<g fill="#c2a695" opacity=".62"><path d="M137 310h12v3h-12zm101 1h9v3h-9zm30-27h9v3h-9zm120 27h9v3h-9zm66 6h12v3h-12zm74-14h8v3h-8zm52 15h11v3h-11zm203-21h9v4h-9zm56 17h12v3h-12z"/></g>
+<path d="M0 85q274 161 523 114T960 86m-31 39Q772 227 548 213" stroke="#252e44" stroke-width="3"/>
+<path d="m0 412 960-40v268H0z" fill="#2f334a"/><path d="m0 422 960-40v7L0 432z" fill="#8ccac9"/>
+<g stroke="#565467" stroke-width="2"><path d="m-110 640 485-231m-297 231 343-235m-142 235 206-240m33 240 11-242m212 242-148-246m312 246-238-248M0 489l960-20M0 554l960-16"/></g>
+<path d="m34 520 187-27-84 21 127-12-182 40z" fill="#757383" opacity=".53"/>
+<ellipse cx="456" cy="457" rx="80" ry="13" fill="#22283e"/><ellipse cx="747" cy="450" rx="101" ry="14" fill="#22283e"/>
+<!-- The courier in motion: headphones, painted work jacket, mint scarf and a padded glove. -->
+<g stroke="#202238" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+<path d="m444 296-35 9-35-16-49 12 37-30-21 4 41-22 34 22 40-2z" fill="#85dad3"/>
+<path d="m421 352-17 46-45 37 13 13 57-29 31-51z" fill="#536c7b"/><path d="m443 354 15 49 42 37 14-11-29-43-8-38z" fill="#7d9292"/>
+<path d="m359 429 20 15-2 11-55 3-5-7 22-9z" fill="#f7eacb"/><path d="m493 431 19-10 14 13 22 4 5 9-48 5-12-7z" fill="#f7eacb"/>
+<path d="m423 284 28-15 29 13 19 43-15 29-24 15-48-15-9-42z" fill="url(#jacket)"/>
+<path d="m414 344 23 9 41 1-6 12-39 3-20-10z" fill="#253448"/>
+<path d="m450 276-9 15 11 8 23-14-11-14z" fill="#f5ddad"/>
+<path d="m421 299-23 7-30 37 14 16 35-23 17-23z" fill="#d26b51"/>
+<path d="m368 336 23 18-10 13-20-4-7-15z" fill="#8fdcd3"/>
+<path d="m476 288 28 3 29-17 15 12-26 30-32 8-17-15z" fill="#d69f86"/>
+<path d="m529 271 17-12 23 5 11 16-7 18-21 8-16-12-9-9z" fill="#90dcd5"/><path d="m546 264 6 11m8-11 6 9m-28 10 12 14" stroke="#478b94" stroke-width="3"/>
+<path d="m432 216 35-4 19 17-3 17 8 8-10 5-9 20-20 1-19-14-12-26z" fill="#bd8d79"/>
+<path d="m430 258-14-15-6-22 12-12-17 1 26-20 30 2 27 15-2 12-14-2-9 14-10-4-11 16-4 13z" fill="#252539"/>
+<path d="M421 237c-3-27 23-43 43-34 7 3 11 6 14 10" stroke="#f3bd64" stroke-width="6" fill="none"/><path d="m416 236 13-6 8 5 1 17-9 7-10-6z" fill="url(#gold)"/>
+<path d="m462 237 14-2m-7 24 5-2" fill="none" stroke-width="3"/>
+</g>
+<!-- Low-frequency cabinet, drawn as a stage character rather than an ordinary loudspeaker. -->
+<g stroke="#202238" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+<path d="m705 358-20 45-21 29 20 11 34-25 24-50m20-6 13 40 25 33 20-11-17-38-10-31" fill="#729298"/>
+<path d="m662 424 26 9 5 14-74 1 2-10zM793 428l26-13 18 16 25 2 10 11-69 4z" fill="#f1ddad"/>
+<path d="m674 240 58-38 73 15 32 72-21 68-42 29-78-18-38-68z" fill="url(#gold)"/>
+<path d="m685 239-16-46 36 18 18-38 16 32 43-23-10 39z" fill="#f5c16c"/>
+<path d="m683 266 19-7 21 10-5 9-31-3zM739 255l42-7-3 13-34 9z" fill="#292b44"/><path d="m688 269 15-1m43-7 17-4" stroke="#afdfd5" stroke-width="3"/>
+<ellipse cx="744" cy="313" rx="52" ry="47" fill="#e0aa62"/><ellipse cx="742" cy="312" rx="40" ry="36" fill="#485365"/><ellipse cx="742" cy="312" rx="31" ry="28" fill="url(#grill)" stroke="#847d83" stroke-width="3"/><ellipse cx="742" cy="312" rx="17" ry="15" fill="#81cec8"/>
+<path d="m669 278-28 8-30-17-12 16 40 31 29-8z" fill="#b38a6c"/><path d="m600 262-19 2-9 17 9 16 21 3 14-13-3-12z" fill="#e8d8b0"/>
+<path d="m828 276 33 0 33 26-17 17-29-16-19 5z" fill="#b48d72"/><circle cx="887" cy="312" r="15" fill="#91c9bf"/>
+</g>
+<g stroke-linecap="round"><path d="m546 247 34-13m-21 18 49-13m-41 65 27 6" stroke="#f6db94" stroke-width="3"/><path d="M587 227q-17 15-20 23m41 60 22 6" stroke="#8cddd5" stroke-width="4"/></g>
+<path d="m0 600 253-55-167 61 255-34-341 68z" fill="#1d2339" opacity=".78"/>
+</svg>
