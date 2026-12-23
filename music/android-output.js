@@ -23,7 +23,7 @@
   other.onclick=()=>{settings.close();legacy.click()};
   settings.querySelector('button').onclick=()=>settings.close();
   const key='fjord.outputMix.v1';
-  let enabled=false,request=false,playing=false,state='',frame=null,received=-Infinity;
+  let widget=false,enabled=false,request=false,playing=false,state='',frame=null,received=-Infinity;
   let lastKick=-Infinity,lastSignal=-Infinity,lastChange=-Infinity,changes=0;
   let raw=null,mean=null,spread=null,firstSample=0;
   // Android returns logarithmically compressed levels. Expand changes relative
@@ -56,16 +56,16 @@
       !receiving?'FFT …':now-lastSignal>1200?'FFT · 0':now-lastRead>1200?'FFT …':now-lastChange>1800?'FFT tĩnh':'FFT ✓';
     if(badge.textContent!==title)badge.textContent=title;
     if(!settings.open)return;
-    control.textContent=enabled?'Tắt phổ âm Android':'Bật phổ âm Android';
+    control.textContent=(enabled?'Tắt phổ âm ':'Bật phổ âm ')+(widget?'SoundCloud':'Android');
     const bands=receiving?raw.map(v=>Math.round(v*100)):['–','–','–'];
     stats.textContent='Trầm '+bands[0]+' · Trung '+bands[1]+' · Cao '+bands[2]+
       ' | Khung có tín hiệu '+nonzero+'/'+frames+' · Lần thay đổi '+changes+' · Lượt vẽ có tín hiệu '+readings;
-    info.textContent=!enabled?'Chưa bật FFT.':!live?'Ứng dụng Android đã ngừng gửi trạng thái. Mở lại trang khi ứng dụng ở phía trước.':
+    info.textContent=!enabled?'Chưa bật FFT.':!live?'Đã mất kết nối với bộ phân tích. Mở lại trang khi ứng dụng ở phía trước.':
       state==='unsupported'?'Android không mở hoặc đọc được bộ phân tích. Thử tắt rồi bật lại.':
       state==='denied'||state==='permission'?'Cần cấp quyền Micrô cho Volvo Cockpit trong hồ sơ người lái hiện tại. Vào Cài đặt → Ứng dụng → Volvo Cockpit → Quyền.':
-      !playing?'Phát nhạc SoundCloud để đo.':!receiving?'Đang chờ khung FFT từ Android.':
-      now-lastSignal>1200?'Android có trả khung nhưng các dải âm đều bằng 0.':
-      now-lastRead>1200?'Có tín hiệu, đang chờ bộ vẽ.':now-lastChange>1800?'Ba dải chưa thay đổi đủ để xác nhận nhạc.':'Đang vẽ theo phổ âm Android.';
+      !playing?'Phát nhạc SoundCloud để đo.':!receiving?'Đang chờ dữ liệu FFT.':
+      now-lastSignal>1200?'Cả ba dải âm đều bằng 0.':
+      now-lastRead>1200?'Có tín hiệu, đang chờ bộ vẽ.':now-lastChange>1800?'Ba dải chưa thay đổi đủ để xác nhận nhạc.':widget?'Đang vẽ theo phổ âm SoundCloud.':'Đang vẽ theo phổ âm Android.';
   }
   badge.onclick=()=>{settings.showModal();update()};
   control.onclick=()=>{
@@ -74,6 +74,14 @@
     settings.close();update();
   };
   window.fjordSpectrum=(status,data)=>{
+    if(status==='widget'&&!widget){
+      widget=true;
+      try{enabled=localStorage.getItem(key)!=='no'}catch{}
+      settings.querySelector('b').textContent='Phổ âm SoundCloud';
+      const paragraphs=settings.querySelectorAll('p');
+      paragraphs[0].textContent='FFT được tính trực tiếp trong trình phát SoundCloud. Không dùng micro hoặc thu âm thanh ứng dụng khác.';
+      paragraphs[1].textContent='Trang chỉ nhận mức trầm, trung và cao. Không lưu âm thanh.';
+    }
     state=status;lastPoll=performance.now();
     legacy.hidden=true;badge.hidden=false;
     const now=performance.now();
