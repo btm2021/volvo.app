@@ -3,7 +3,7 @@
 ## Trên xe khi đã đỗ
 
 1. Dùng Volvo Cockpit (AppVol) 2.0.2-internal, mã bản dựng 11. Cần cập nhật cả APK nếu đang dùng 2.0.1. Mã phân tích âm thanh nằm trong APK.
-2. Trong WebView của AppVol, mở thư mục **Beat Feel** rồi chọn [Symphony](https://btm2021.github.io/volvo.app/symphony/index.html?app=symphony), [Gạch Nhịp](https://btm2021.github.io/volvo.app/symphony/index.html?app=bricks), [Thủ Thành](https://btm2021.github.io/volvo.app/symphony/index.html?app=defense) hoặc [Prism](https://btm2021.github.io/volvo.app/symphony/index.html?app=prism). Với Symphony, chọn chế độ Chill dùng SoundCloud.
+2. Trong WebView của AppVol, mở thư mục **Beat Feel** rồi chọn một game hoặc Prism (mở trực tiếp: `symphony/index.html?app=<id>`, với `<id>` là tên thư mục trong `symphony/apps/`). Với Symphony, chọn chế độ Chill dùng SoundCloud.
 3. Chọn một bài và bấm phát. Bản cài mới tự bật FFT. Nếu nút ghi **Bật FFT**, chạm vào rồi chọn **Bật phổ âm SoundCloud**. Lựa chọn được lưu chung cho hai trang cùng tên miền.
 4. Chạm vào **FFT ✓**. Trong hộp **Phổ âm SoundCloud**, xem ba mức trầm, trung, cao và số lượt vẽ có tín hiệu. Thử đoạn có tiếng trống, tạm dừng vài giây rồi phát tiếp. Khi dừng, bộ đếm được đặt lại. Khi phát tiếp, số khung có tín hiệu và lượt vẽ phải cùng tăng.
 

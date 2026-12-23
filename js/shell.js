@@ -46,7 +46,7 @@ find('#full').onclick=async()=>{
 };
 for(const event of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(event,sync);
 document.addEventListener('fullscreenerror',()=>notice('Trình duyệt không cho phép toàn màn hình.'));
-const pages=Object.fromEntries(['symphony','bricks','defense','prism'].map(id=>[id,'symphony/index.html?app='+id]));
+const pages=Object.fromEntries(['symphony','bricks','defense','race','city','aquarium','snake','blocks','pinball','prism'].map(id=>[id,'symphony/index.html?app='+id]));
 const standalone=id=>id in pages;
 function grid(ids){
   const tiles=ids.map(id=>`<a class="tile" href="${standalone(id)?fresh(pages[id]):'#'+id}">${appIcon(id)}<span>${apps[id][0]}</span></a>`);
