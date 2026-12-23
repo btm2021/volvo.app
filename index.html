@@ -9,7 +9,7 @@
 <script>
   // Use a fresh resource URL for each cockpit launch without reloading an active tool.
   const revision = new URLSearchParams(location.search).get('launch') || 'prism2';
-  const fresh = path => revision ? path + '?v=' + encodeURIComponent(revision) : path;
+  const fresh = path => revision ? path + (path.includes('?') ? '&' : '?') + 'v=' + encodeURIComponent(revision) : path;
   const css = document.createElement('link');
   css.rel = 'stylesheet';
   css.href = fresh('fjord.css');

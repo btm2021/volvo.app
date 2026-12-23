@@ -46,14 +46,15 @@ find('#full').onclick=async()=>{
 };
 for(const event of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(event,sync);
 document.addEventListener('fullscreenerror',()=>notice('Trình duyệt không cho phép toàn màn hình.'));
-const standalone=id=>id==='prism'||id==='symphony';
+const pages=Object.fromEntries(['symphony','bricks','defense','prism'].map(id=>[id,'symphony/index.html?app='+id]));
+const standalone=id=>id in pages;
 function grid(ids){
-  const tiles=ids.map(id=>`<a class="tile" href="${standalone(id)?fresh(id+'/index.html'):'#'+id}">${appIcon(id)}<span>${apps[id][0]}</span></a>`);
+  const tiles=ids.map(id=>`<a class="tile" href="${standalone(id)?fresh(pages[id]):'#'+id}">${appIcon(id)}<span>${apps[id][0]}</span></a>`);
   main.insertAdjacentHTML('beforeend','<div class="grid apps">'+tiles.join('')+'</div>');
 }
 function home(){
   main.innerHTML='';
-  grid([...new Set([...pins,'prism','symphony',...Object.keys(groups),'notes','calc'])]);
+  grid([...new Set([...pins,...Object.keys(groups),'notes','calc'])]);
 }
 function route(){
   cleanup?.();

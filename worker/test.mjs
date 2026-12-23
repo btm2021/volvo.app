@@ -13,7 +13,7 @@ global.window=global;
 global.document={createElement:()=>({}),querySelector:()=>({append(){}})};
 let bin=4;
 global.AudioContext=class{sampleRate=48000;createAnalyser(){return {frequencyBinCount:1024,getByteFrequencyData:b=>{b.fill(0);b[bin]=240},disconnect(){},connect(){}}}createMediaElementSource(){return {connect(){},disconnect(){}}}};
-await import('../prism/signal.js');
+await import('../symphony/apps/prism/signal.js');
 rhythm.connect({currentTime:5});rhythm.status(true);assert.equal(rhythm.position(),5000);
 for(const [n,key] of [[4,'bass'],[35,'mid'],[220,'high']]){
  bin=n;assert(rhythm.sample()[key]>0);assert.equal(['bass','mid','high'].filter(k=>rhythm.sample()[k]>0).length,1);

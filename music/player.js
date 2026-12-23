@@ -39,7 +39,7 @@
  }
  function showQueue(){$('filter').value='';draw();sheet.showModal()}
  function status(on){
-   rhythm.status(on);playing=on;if(window.prismPlayIcon)window.prismPlayIcon(on);else $('play').textContent=on?'Ⅱ':'▶';$('play').ariaLabel=on?'Tạm dừng':'Phát';
+   rhythm.status(on);playing=on;window.dockPlayIcon(on);$('play').ariaLabel=on?'Tạm dừng':'Phát';
    if(on){
      clearTimeout(timer);panel.hidden=true;
      if(sources.length>1)try{localStorage.setItem('fjord.lastSource',sources[current])}catch{}
@@ -49,7 +49,10 @@
    rhythm.progress(ms);
    $('pos').textContent=time(ms);$('end').textContent=time(duration);
    if(document.activeElement!==$('seek')||!$('seek').matches(':active'))$('seek').value=duration?1000*ms/duration:0;
+   fill();
  }
+ function fill(){$('seek').style.setProperty('--p',$('seek').value/10+'%')}
+ $('seek').oninput=fill;
  function display(sound){
    if(!sound)return;
    rhythm.track(sound);

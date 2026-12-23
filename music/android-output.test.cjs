@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const path=require('node:path');
-for(const adapter of ['../prism/signal.js','rhythm.js']){
+for(const adapter of ['../symphony/apps/prism/signal.js','rhythm.js']){
   let time=0,timer,badge;
   const nodes={};
   const el=id=>nodes[id]??=element();

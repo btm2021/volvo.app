@@ -1,13 +1,17 @@
-# Dùng FFT SoundCloud trong Prism và Symphony
+# Dùng FFT SoundCloud trong Beat Feel
 
 ## Trên xe khi đã đỗ
 
 1. Dùng Volvo Cockpit (AppVol) 2.0.2-internal, mã bản dựng 11. Cần cập nhật cả APK nếu đang dùng 2.0.1. Mã phân tích âm thanh nằm trong APK.
-2. Trong WebView của AppVol, mở [Prism](https://btm2021.github.io/volvo.app/prism/) hoặc [Symphony](https://btm2021.github.io/volvo.app/symphony/). Với Symphony, chọn chế độ Chill dùng SoundCloud.
+2. Trong WebView của AppVol, mở thư mục **Beat Feel** rồi chọn [Symphony](https://btm2021.github.io/volvo.app/symphony/index.html?app=symphony), [Gạch Nhịp](https://btm2021.github.io/volvo.app/symphony/index.html?app=bricks), [Thủ Thành](https://btm2021.github.io/volvo.app/symphony/index.html?app=defense) hoặc [Prism](https://btm2021.github.io/volvo.app/symphony/index.html?app=prism). Với Symphony, chọn chế độ Chill dùng SoundCloud.
 3. Chọn một bài và bấm phát. Bản cài mới tự bật FFT. Nếu nút ghi **Bật FFT**, chạm vào rồi chọn **Bật phổ âm SoundCloud**. Lựa chọn được lưu chung cho hai trang cùng tên miền.
 4. Chạm vào **FFT ✓**. Trong hộp **Phổ âm SoundCloud**, xem ba mức trầm, trung, cao và số lượt vẽ có tín hiệu. Thử đoạn có tiếng trống, tạm dừng vài giây rồi phát tiếp. Khi dừng, bộ đếm được đặt lại. Khi phát tiếp, số khung có tín hiệu và lượt vẽ phải cùng tăng.
 
 Đường SoundCloud này không cần quyền micro, chia sẻ màn hình, khóa API riêng hay Artist Pro. Mở URL trong trình duyệt thông thường sẽ thiếu mã tích hợp của AppVol. Nếu thấy **Phổ âm Android** hoặc yêu cầu quyền micro, bạn đang ở đường phân tích đầu ra chung cũ. Kiểm tra phiên bản APK, WebView và URL trước khi đổi quyền.
+
+## Bố cục chung
+
+Mọi app trong Beat Feel đặt nội dung ở trên và thanh phát SoundCloud ở dưới ([music/ui.js](music/ui.js), [music/ui.css](music/ui.css)). Nút ẩn ở góc phải thanh phát cho app chiếm cả màn hình; chạm vào app để hiện lại. Chiều cao thanh được ghi vào biến CSS `--dock`, app mới cần chừa đúng phần này.
 
 ## Đọc trạng thái
 
@@ -27,7 +31,7 @@ Nếu nhạc vẫn phát nhưng hình chỉ xoay đều, kiểm tra **Lần thay
 
 - [Script trong APK](https://github.com/btm2021/appvovl/blob/c3217234ff2fd2dbe26ca1db407901a505ddf7cb/app/src/main/assets/fjord-widget.js) chạy từ lúc tạo tài liệu. Trong iframe SoundCloud, Web Audio phân tích phần tử đang phát bằng AnalyserNode với fftSize 2048, smoothingTimeConstant 0,36 và chu kỳ đọc mục tiêu 40 ms.
 - Chỉ ba mức 0–1000 được chuyển về trang chính. Các dải lần lượt là 35–180 Hz, 180–2400 Hz và 2400–12500 Hz. [music/android-output.js](music/android-output.js) hiển thị mức đầu vào theo thang 0–100 và điều chỉnh độ nhạy cho bộ vẽ. Không có mẫu âm thanh thô hoặc toàn bộ phổ trong API trang chính.
-- [prism/player.js](prism/player.js) gọi `rhythm.status(true/false)` khi trạng thái phát thay đổi. [prism/signal.js](prism/signal.js) và [music/rhythm.js](music/rhythm.js) chuyển trạng thái sang `fjordOutput`. Không gọi `status` mỗi khung vì thao tác này đặt lại bộ đo.
+- [music/player.js](music/player.js) gọi `rhythm.status(true/false)` khi trạng thái phát thay đổi. [apps/prism/signal.js](symphony/apps/prism/signal.js) và [music/rhythm.js](music/rhythm.js) chuyển trạng thái sang `fjordOutput`. Không gọi `status` mỗi khung vì thao tác này đặt lại bộ đo.
 
 Trong vòng vẽ hiện có, đọc đúng một lần rồi chia sẻ kết quả cho mọi hiệu ứng. Ví dụ dưới đây dùng trong chế độ SoundCloud có FFT. Hàm giữ cờ beat từ cùng lần đọc để game dùng cho hiệu ứng theo nhịp.
 
@@ -43,13 +47,17 @@ function readVisuals() {
 }
 ```
 
-Các mức dùng để vẽ nằm trong khoảng 0–1. `beat` là xung khi bass tăng nhanh, được tiêu thụ sau lần đọc đầu tiên. Tránh gọi thêm `sample()` để ghi log vì có thể làm game bỏ mất xung và tăng sai bộ đếm. Xem nơi dùng trong [Prism](prism/visual.js) và [Symphony](symphony/game.js).
+Các mức dùng để vẽ nằm trong khoảng 0–1. `beat` là xung khi bass tăng nhanh, được tiêu thụ sau lần đọc đầu tiên. Tránh gọi thêm `sample()` để ghi log vì có thể làm game bỏ mất xung và tăng sai bộ đếm. Xem nơi dùng trong [Prism](symphony/apps/prism/visual.js) và [Symphony](symphony/apps/symphony/game.js).
 
 Nếu hiệu ứng chỉ được phép dùng FFT của widget, thay lần đọc trên bằng `const s = window.fjordWidget ? (window.fjordOutput?.sample() ?? {}) : {}`. Khi dữ liệu cũ hơn 250 ms, tắt FFT, tạm dừng hoặc im kéo dài, hàm có thể trả null. Khi dùng `rhythm.sample()`, Prism có thể chuyển sang biên độ bài hát, Symphony có thể chuyển sang BPM. Không gắn nhãn FFT cho các nguồn dự phòng này.
 
 ## Thêm trang nhúng
 
-Giữ thứ tự tải như [Prism](prism/index.html) hoặc [Symphony](symphony/index.html). Tạo giao diện có #tempo và #host trước khi khởi tạo cầu nối. Trình phát SoundCloud cần nằm trong #host iframe. Khi thêm đường dẫn mới, cập nhật cả điều kiện đường dẫn trong fjord-widget.js lẫn danh sách và điều kiện URL trong [FjordOutput.kt](https://github.com/btm2021/appvovl/blob/c3217234ff2fd2dbe26ca1db407901a505ddf7cb/app/src/main/java/com/example/FjordOutput.kt), rồi build lại APK. Giữ kiểm tra nguồn gửi, cửa sổ iframe và tên miền chính xác. Không mở quyền cho mọi trang.
+Mọi app dùng FFT chạy qua `symphony/index.html?app=<id>`. AppVol chỉ kiểm tra đường dẫn, không kiểm tra phần `?app=`, nên thêm app mới không cần build lại APK.
+
+1. Tạo `symphony/apps/<id>/app.js` gọi `beatFeel.app({title, css, html, scripts})`. Xem [mẫu Gạch Nhịp](symphony/apps/bricks/app.js). Đường dẫn trong đó tính từ thư mục `symphony/`.
+2. Thêm `<id>` vào nhóm `beat`, `labels` trong `js/catalog.js`, danh sách `pages` trong `js/shell.js` và một biểu tượng trong `js/icons.js`.
+3. Giữ thứ tự tải script như app mẫu: `#tempo` và `#host` phải có trước cầu nối, trình phát SoundCloud nằm trong `#host iframe`.
 
 ## Kiểm thử
 

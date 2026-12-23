@@ -26,19 +26,6 @@ i{display:block;height:100%;background:#76eccd}#shieldFill{background:#60bdff}#x
 #startChill{width:100%;font-size:19px;letter-spacing:-.02em}
 summary{text-align:center;padding:14px 0;cursor:pointer;color:#d8e4f0;font-size:16px}
 .chill #bottomHud,.chill #restoreHudBtn,.chill #lineup,.chill #toast,.chill #waveBanner{display:none}
-.chill #deck{position:fixed;bottom:0;left:50%;transform:translateX(-50%);background:linear-gradient(transparent,#030916cf 23%,#030916ef);padding:24px 4vw max(9px,env(safe-area-inset-bottom));width:min(100%,620px)}
-.chill #deck .info{min-width:0}
-.chill #deck #art{width:58px}
-.chill #deck #title{font-size:18px}
-.chill #deck #source{min-height:22px}
-.chill #deck .time{margin:0}
-.chill #deck .transport #play{height:50px;width:50px}
 .chill #topLeftHud,.chill #topRightHud{opacity:.8}
-.cinema #deck,.cinema #topLeftHud,.cinema #topRightHud,.cinema header,.cinema #bossHud{display:none}
-@media(max-height:560px) and (min-width:580px){
- .chill #deck{display:grid;grid-template-columns:1fr 220px;gap:0 10px;padding:7px 15px;width:100%;max-width:800px;background:#030916cc}
- .chill #deck .transport{grid-column:2;grid-row:1/3}
- .chill.cinema #deck{display:none}
- .chill #deck #art{width:44px}
- .chill #deck #artist{display:none}
-}
+.cinema #topLeftHud,.cinema #topRightHud,.cinema #bossHud{display:none}
+.chill #gameCanvas,.chill .modal{height:calc(100% - var(--dock,0px))}

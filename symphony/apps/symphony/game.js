@@ -3,9 +3,9 @@
    ===================================================================== */
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
-let width = window.innerWidth, height = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+let width = canvas.clientWidth || window.innerWidth, height = canvas.clientHeight || window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 1.5);
 function resizeCanvas() {
-    width = window.innerWidth; height = window.innerHeight;
+    width = canvas.clientWidth || window.innerWidth; height = canvas.clientHeight || window.innerHeight;
     dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     canvas.width = Math.floor(width * dpr); canvas.height = Math.floor(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

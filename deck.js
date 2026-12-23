@@ -9,5 +9,5 @@
    if(bridge?.setFullscreen){bridge.setFullscreen(!expanded);sync(!expanded);return}
    try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{btn.hidden=true}
  };
- document.querySelector('header a').href='../index.html?launch='+Date.now();
+ document.querySelector('header a').href='../index.html?launch='+Date.now()+'#beat';
 })();

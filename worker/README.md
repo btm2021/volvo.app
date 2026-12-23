@@ -20,7 +20,7 @@ Nhập khóa vào lời nhắc riêng của Wrangler. SC_SOURCES là các URL So
 
 ## Kết nối trên xe
 
-1. Mở https://btm2021.github.io/volvo.app/prism/ và chạm **Kết nối API** cạnh tên bài.
+1. Mở https://btm2021.github.io/volvo.app/symphony/index.html?app=prism và chạm **Kết nối API** cạnh tên bài.
 2. Nhập URL HTTPS của Worker, chọn **Kiểm tra và kết nối**. Worker kiểm tra OAuth và sự hiện diện của danh sách nguồn. Địa chỉ được lưu trong localStorage của WebView.
 3. Phát bài. Nhãn **Phổ âm** cho biết Prism đã gắn bộ phân tích vào thẻ audio. Thử tua, dừng và chuyển bài. Chạm nhãn để đổi địa chỉ hoặc ngắt kết nối.
 

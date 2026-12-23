@@ -1,31 +1,18 @@
 <!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Symphony Evolution · Fjord</title><link rel="icon" href="../art/symphony.webp"><link rel="stylesheet" href="../deck.css"><link rel="stylesheet" href="../music/ui.css?v=3"><link rel="stylesheet" href="game.css?v=3">
-<body><canvas id="gameCanvas"></canvas>
-<header><a href="../" aria-label="Kho ứng dụng">‹</a><strong>Symphony</strong><button id="expand" aria-label="Toàn màn hình">⛶</button></header>
-<section id="welcomeOverlay"><div class="hero">
-<div class="eyebrow">Fjord &nbsp; / &nbsp; Arcade &nbsp; 01</div>
-<h1>Symphony<span>Evolution</span></h1>
-<p>Nghe playlist Prism trên SoundCloud. AI tự lái và nâng cấp tàu. Chạm vào trận đấu để ẩn hoặc hiện điều khiển.</p>
-<button id="startChill" class="primary">▶ &nbsp; Nghe nhạc &amp; xem AI</button>
-<details><summary>Chơi với nhạc nền hoặc tệp riêng</summary>
-<div class="row"><select id="intensitySelect" aria-label="Nhạc nền"><option value="chill">Midnight Drift · 92</option><option value="synth" selected>Neon Horizon · 118</option><option value="electro">Hyper Pulse · 132</option></select>
-<input aria-label="Âm lượng" id="volumeSlider" type="range" min="0" max="1" step=".02" value=".55"></div>
-<div class="row"><button class="primary" id="startSynthBtn">Xuất kích ↗</button><button id="startUploadBtn">Nhạc riêng</button></div>
-</details><small>Chỉ chơi khi xe đã đỗ.</small></div></section>
-<input id="audioFileInput" hidden type="file" accept="audio/*"><audio id="audioElement" loop></audio>
-<div id="topLeftHud">Khu <b id="sectorText"></b> · Đợt <b id="waveText"></b><br><strong id="scoreText"></strong> &nbsp; ⬡ <span id="scrapText"></span><div id="weaponTierBadge"></div><div id="activeBuffs"></div></div>
-<div id="topRightHud">Giáp <b id="hpText"></b><div class="meter"><i id="hpFill"></i></div>Khiên <b id="shieldText"></b><div class="meter"><i id="shieldFill"></i></div>Cấp <b id="levelText"></b> · <span id="xpPct"></span><div class="meter"><i id="xpFill"></i></div></div>
-<div id="bossHud" class="opacity-0"><b id="bossName"></b> <span id="bossHpText"></span><div class="meter"><i id="bossHpFill"></i></div></div>
-<div id="waveBanner" class="opacity-0">Khu <span id="bannerSector"></span> · Đợt <span id="bannerWave"></span></div>
-<div id="bottomHud">
-<div class="row song"><div class="eq"><i id="eq1"></i><i id="eq2"></i><i id="eq3"></i><i id="eq4"></i></div><span id="trackTitle"></span><span id="bpmBadge"></span><span id="trackTime"></span></div>
-<div id="progressBar"><i id="progressFill"></i></div>
-<div class="row"><button id="playPauseBtn" aria-label="Phát hoặc tạm dừng"><span id="playIcon">▶</span><span id="pauseIcon">Ⅱ</span></button><button id="toggleModeBtn"><span id="modeDot"></span><span id="modeLabel">AI</span></button><button id="openHangarBtn">Nhà chứa</button><button id="toggleHudBtn">Ẩn</button></div></div>
-<button id="restoreHudBtn" class="opacity-0">HUD</button>
-<section class="modal opacity-0" id="hangarOverlay"><div><div class="row"><h2>Nhà chứa · ⬡ <span id="hangarScrap"></span></h2><button id="closeHangarBtn">×</button></div><div id="hangarList"></div></div></section>
-<section class="modal opacity-0" id="upgradeOverlay"><div><h2>Chọn nâng cấp · <span id="upgradeCountdown"></span>s</h2><div class="meter"><i id="upgradeTimerBar"></i></div><div id="upgradeCards"></div></div></section>
-<section class="modal opacity-0" id="failOverlay"><div><h2>Kết thúc đợt <span id="failWave"></span></h2><p><b id="failScore"></b> điểm · +⬡ <span id="failScrapEarned"></span> · Kho ⬡ <span id="failScrapBank"></span></p><div id="failHangarQuick"></div><button id="redeployBtn" class="primary">Chơi lại · <span id="respawnCountdown"></span>s</button></div></section>
-<section id="dropOverlay" class="modal opacity-0">Thả nhạc tại đây</section><div id="toast" class="opacity-0"></div>
-<section id="deck" hidden></section>
-<script src="../music/ui.js?v=3"></script><script src="../music/rhythm.js?v=8"></script><script src="../music/android-output.js?v=4"></script><script src="../deck.js"></script>
-<script src="game.js?v=8"></script><script src="../prism/player.js?v=3"></script></body></html>
+<title>Beat Feel · Fjord</title><link rel="stylesheet" href="../deck.css"><link rel="stylesheet" href="../music/ui.css?v=4">
+<script>
+// Beat Feel: every app that uses FFT runs from this page, because the Android app only
+// sends audio levels to this path. ?app=<folder in apps/> picks the app.
+// Each apps/<id>/app.js calls beatFeel.app() with its styles, markup and scripts.
+(()=>{
+  const query=new URLSearchParams(location.search), asked=query.get('app')||'';
+  const id=/^[a-z0-9-]+$/.test(asked)?asked:'symphony';
+  const script=src=>'<script src="'+src+'"><\/script>';
+  window.beatFeel={app({title,css,html,scripts}){
+    document.title=title;
+    document.write(css.map(href=>'<link rel="stylesheet" href="'+href+'">').join('')+
+      '<body>'+html+scripts.map(script).join(''));
+  }};
+  document.write(script('apps/'+id+'/app.js?v='+encodeURIComponent(query.get('v')||'1')));
+})();
+</script>

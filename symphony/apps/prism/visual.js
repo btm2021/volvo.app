@@ -254,7 +254,7 @@
  stage.onpointerdown=e=>{stage.setPointerCapture(e.pointerId);down=e.clientX};
  stage.onpointerup=e=>{
    const dx=e.clientX-down;
-   if(Math.abs(dx)>38)step(dx<0?1:-1);else document.body.classList.toggle('focus')
+   if(Math.abs(dx)>38)step(dx<0?1:-1);else document.body.classList.toggle('cinema')
  };
  canvas.onwebglcontextlost=e=>{e.preventDefault();change()};
  canvas.onwebglcontextrestored=()=>{uniforms={};init();change()};
