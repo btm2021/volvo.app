@@ -116,6 +116,7 @@
   }
 
   // ---------- music ----------
+  const motion = window.createBeatMotion();
   function listen(dt) {
     // Read exactly once per frame: the beat flag is consumed by the read.
     const s = window.rhythm?.sample() || {};
@@ -127,20 +128,22 @@
     energy += ((s.level ?? pulse) - energy) * Math.min(1, dt * 1.2);
     beatGlow = Math.max(0, beatGlow - dt * 3);
     foodCd -= dt; sinceFood += dt;
-    if (s.beat) onBeat();
+    motion.update(dt, s.bass ?? bass, s.mid ?? mid, s.high ?? high, s.beat);
+    if (motion.hit) onBeat();
     // Without music the tank still feeds itself.
     if (sinceFood > 2.6 && !dive) drop(2);
     loud = energy > .55 ? loud + dt : 0;
     danceWait -= dt;
     if (!dance && !dive && danceWait <= 0 && (loud > 2.5 || danceWait < -70)) { dance = 11; danceWait = 45; dances++; toast('Đàn cá nhảy múa'); }
     dance = Math.max(0, dance - dt);
-    flowPhase += dt * (.09 + .05 * energy);
+    flowPhase += dt * (.09 + .14 * mid) * motion.pace;
     flow = Math.sin(flowPhase);
     current += (flow * (7 + 70 * bass * bass) * unit - current) * Math.min(1, dt * 3);
   }
   function onBeat() {
     beats++; beatGlow = 1;
-    if (foodCd <= 0 && !dive) { drop(bass > .65 ? 3 : 2); foodCd = .9; }
+    if (foodCd <= 0 && !dive) { drop(bass > .65 ? 3 : 2, motion.band);
+      foodCd = .85 / motion.pace; }
     for (const x of vents) for (let i = 0; i < 2; i++) bubble(x * field.w + rand(-8, 8), floorY() + rand(-4, 10), rand(2, 4 + 5 * bass));
     for (const f of fish) {
       const k = f.d.kind;
@@ -148,15 +151,18 @@
       else if (k === 'squid' && f.kick <= 0 && Math.random() < .6) { const a = Math.atan2(f.vy, f.vx) + rand(-.4, .4); f.vx += Math.cos(a) * 110 * unit; f.vy += Math.sin(a) * 90 * unit; f.kick = .8; f.puff = 1; }
       else if (k === 'puffer') f.puff = 1;
       else if (k === 'shrimp' && Math.random() < .5) { f.vy -= rand(20, 70) * unit; f.vx += rand(-50, 50) * unit; }
-      else if (Math.random() < .3) f.burst = .8;
+      else if (d.school && d.key % 3 === motion.band) {
+        f.burst = 1; f.glow = 1;
+        f.vy -= (20 + high * 50) * unit;
+      }
     }
   }
 
   // ---------- spawning ----------
-  function drop(n) {
-    const x = rand(.1, .9) * field.w, y = ceiling() + field.h * rand(.01, .24);
+  function drop(n, band = -1) {
+    const x = (band < 0 ? rand(.1, .9) : .22 + .28 * band + rand(-.065, .065)) * field.w, y = ceiling() + field.h * rand(.01, .24);
     for (let i = 0; i < n && food.length < FOOD_MAX; i++)
-      food.push({ x: x + rand(-90, 90) * unit, y: y + rand(-24, 24), vy: rand(22, 40) * unit, p: rand(0, TAU), rest: 0, eaten: false });
+      food.push({ band, x: clamp(x + rand(-55, 55) * unit, 8, field.w - 8), y: y + rand(-24, 24), vy: rand(22, 40) * unit, p: rand(0, TAU), rest: 0, eaten: false });
     if (ripples.length < 8) ripples.push({ x, y, t: 0 });
     sinceFood = 0;
   }
@@ -212,7 +218,13 @@
   }
   function feed(f, o) {
     o.eaten = true; eaten++; zoneEaten++;
-    f.glow = 1; f.grow = Math.min(.7, f.grow + .09); f.full = rand(2, 5);
+    const resonant = o.band >= 0 && o.band === motion.band && motion.pulse > .25;
+    if (resonant) {
+      f.burst = 1;
+      sparkle(o.x, o.y, [40,165,285][o.band], 12);
+      if (ripples.length < 8) ripples.push({ x:o.x, y:o.y, t:0 });
+    }
+    f.glow = 1; f.grow = Math.min(.7, f.grow + (resonant ? .18 : .09)); f.full = rand(2, 5);
     sparkle(o.x, o.y, f.d.h2, 3);
     if (f.grow >= .7 && !f.d.rare && fish.length < fishMax() && countOf(f.d) < f.d.cap && Math.random() < .5) {
       const baby = spawn(f.d, true, f.face > 0 ? 1 : -1);
@@ -223,7 +235,7 @@
   }
   function swim(f, dt) {
     const d = f.d, L = d.len * unit * (1 + f.grow * .45), jelly = d.kind === 'jelly';
-    const base = d.speed * unit;
+    const base = d.speed * unit * (f.leave ? 1 : motion.pace * (1 + .25 * high - .14 * bass));
     f.age += dt; f.kick -= dt; f.full -= dt;
     f.glow = Math.max(0, f.glow - dt * 1.4);
     f.puff = Math.max(0, f.puff - dt * 2.2);
@@ -264,7 +276,7 @@
       }
       if (dance && d.school) {
         const dx = f.x - field.w / 2, dy = (f.y - field.h * .45) * 1.35, n = Math.hypot(dx, dy) || 1;
-        const R = Math.min(field.w, field.h) * (.24 + .08 * (d.key % 3) / 2 + .05 * bass), v = base * 2 + 60 * energy;
+        const R = Math.min(field.w, field.h) * (.24 + .08 * (d.key % 3) / 2 + .09 * bass * beatGlow), v = base * 2 + 60 * energy;
         const pull = clamp((R - n) / 50, -1.5, 1.5);
         ax += ((-dy / n + dx / n * pull) * v - f.vx) * 2.4;
         ay += ((dx / n + dy / n * pull) * v * .75 - f.vy) * 2.4;
@@ -962,7 +974,9 @@
     ctx.globalCompositeOperation = 'lighter';
     for (const o of food) {
       const a = o.rest ? 1 - o.rest / 2.5 : 1, s = (16 + 9 * beatGlow) * unit;
-      light(45, o.x, o.y, s, s, a);
+      const foodHue = [40,165,285][o.band] ?? 45;
+      const size = o.band === motion.band && o.band >= 0 ? s * (1 + motion.pulse) : s;
+      light(foodHue, o.x, o.y, size, size, a);
       ctx.globalAlpha = a; ctx.fillStyle = '#fff3c4'; ctx.fillRect(o.x - 1.8, o.y - 1.8, 3.6, 3.6);
     }
     ctx.globalAlpha = 1;

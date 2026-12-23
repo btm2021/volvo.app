@@ -208,20 +208,29 @@
   }
   const near = (x, y, r) => run.foes.filter(f => f.hp > 0 && Math.hypot(f.x - x, f.y - y) <= r);
   const lead = (x, y, r) => near(x, y, r).reduce((best, f) => !best || f.s > best.s ? f : best, null);
+  function towerBand(type) {
+    return type === 'cannon' ? 0 : type === 'frost' ? 1 : 2;
+  }
   function fire(t, i, dt, haste) {
     const k = TOWERS[t.type], m = run.mods, [x, y] = PADS[i];
+    const tuned = towerBand(t.type) === motion.band;
+    const accent = tuned ? motion.pulse : 0;
+    if (motion.hit && tuned) {
+      t.cool -= .16 / k.rate;
+      ring(x, y, 7 + 6 * motion.strength, k.hue);
+    }
     t.cool -= dt; t.kick = Math.max(0, t.kick - dt * 6);
     if (t.cool > 0) return;
-    const range = k.range * (1 + m.range), target = lead(x, y, range);
+    const range = k.range * (1 + m.range + .18 * accent), target = lead(x, y, range);
     if (!target) return;
     t.cool = 1 / (k.rate * (1 + m.rate) * haste);
     t.kick = 1; t.aim = Math.atan2(target.y - y, target.x - x);
     const bonus = t.type === 'archer' ? m.archer : t.type === 'cannon' ? m.cannon : t.type === 'frost' ? m.frost : 0;
-    const dmg = k.dmg * Math.pow(1.55, t.lv - 1) * (harmMul() + bonus);
+    const dmg = k.dmg * Math.pow(1.55, t.lv - 1) * (harmMul() + bonus) * (1 + .35 * accent);
     if (t.type === 'tesla') {
       let from = { x, y }, next = target;
       const seen = new Set();
-      for (let j = 0; j < k.chain + m.chain && next; j++) {
+      for (let j = 0; j < k.chain + m.chain + (accent > .5 ? 1 : 0) && next; j++) {
         fx.push({ bolt: [from.x, from.y, next.x, next.y], life: .16, max: .16, hue: k.hue });
         seen.add(next); hurt(next, dmg * Math.pow(.8, j));
         from = next;
@@ -247,6 +256,7 @@
       banner('Mưa tên!');
     }
   }
+  const motion = window.createBeatMotion();
   function listen(dt) {
     // Read once per frame: the beat flag is consumed by the read.
     const s = window.rhythm?.sample() || {}, pulse = s.pulse || 0;
@@ -256,7 +266,8 @@
     high = ease(high, s.high ?? pulse * pulse);
     energy += ((s.level ?? pulse) - energy) * Math.min(1, dt * 1.5);
     beatAge += dt;
-    if (s.beat && run.phase !== 'over') onBeat();
+    motion.update(dt, s.bass ?? bass, s.mid ?? mid, s.high ?? high, s.beat);
+    if (motion.hit && run.phase !== 'over') onBeat();
   }
 
   // ---------- update ----------
@@ -290,7 +301,8 @@
     dt *= PACE; // combat only: the card and camp countdowns stay in real seconds
     run.think -= dt;
     if (run.think <= 0) { run.think = .5; spend(); }
-    run.spawn -= dt;
+    run.spawn -= dt * (.5 + .5 * motion.pace);
+    if (motion.hit && run.spawn < .12) run.spawn = 0;
     if (run.spawn <= 0 && run.queue.length) {
       const type = run.queue.shift(), k = FOES[type];
       const hp = waveHp(run.wave) * k.hp;
@@ -307,7 +319,7 @@
       }
     }
     // Loud passages make every tower shoot faster.
-    const haste = energy > .55 ? 1.2 : 1;
+    const haste = (.6 + .4 * motion.pace) * (1 + .2 * energy);
     run.towers.forEach((t, i) => t && fire(t, i, dt, haste));
     run.keepCool -= dt;
     if (run.keepCool <= 0) {
@@ -388,7 +400,7 @@
   function drawTower(t, i) {
     const x = X(PADS[i][0]), y = Y(PADS[i][1]), r = unit * 3.6, k = TOWERS[t.type], hue = k.hue;
     ctx.globalCompositeOperation = 'lighter';
-    light(hue, x, y, r * (4 + t.kick), r * (4 + t.kick), .18 + .3 * t.kick + .2 * bass);
+    light(hue, x, y, r * (4 + t.kick), r * (4 + t.kick), .18 + .3 * t.kick + .32 * [bass, mid, high][towerBand(t.type)]);
     ctx.globalCompositeOperation = 'source-over';
     circle(x, y, r * 1.12, '#122436');
     ctx.strokeStyle = `hsl(${hue},70%,62%)`; ctx.lineWidth = 2; ctx.stroke();

@@ -147,6 +147,7 @@
   const add = n => { score = cap(score + Math.round(n * mult)); };
 
   // ---------- music ----------
+  const motion = window.createBeatMotion();
   function listen(dt) {
     // Read exactly once per frame: the beat flag is consumed by the read.
     const s = window.rhythm?.sample() || {};
@@ -160,7 +161,8 @@
     slow += (energy - slow) * Math.min(1, dt * .12);
     quiet = level < .05 ? Math.min(60, quiet + dt) : 0;
     sinceBeat = Math.min(9, sinceBeat + dt);
-    if (s.beat) onBeat();
+    motion.update(dt, s.bass ?? bass, s.mid ?? mid, s.high ?? high, s.beat);
+    if (motion.hit) onBeat();
     loudT = energy > .58 || (energy > .35 && energy > slow * 1.3) ? Math.min(10, loudT + dt) : Math.max(0, loudT - dt);
     multiCool = Math.max(0, multiCool - dt);
     if (loudT > 1.2 && !multiCool && !overT && balls.length + queue === 1) multiball();
@@ -171,12 +173,17 @@
     sinceBeat = 0; kick = 1; beats = (beats + 1) % 64;
     if (!(beats % 32)) saver = [1, 1];
     for (const k of bumpers) {
-      k.hit = Math.max(k.hit, .7);
+      const active = k.band === motion.band;
+      k.hit = Math.max(k.hit, active ? 1 : .35);
       // The kick drum throws out a shock ring that shoves any ball close by.
       for (const b of balls) {
         const dx = b.x - k.x, dy = b.y - k.y, d = Math.hypot(dx, dy) || 1;
-        if (b === saucer.ball || b.lane || d > k.r + R + 30) continue;
-        const f = 150 + 220 * bass;
+        if (b === saucer.ball || b.lane || d > k.r + R + (active ? 68 : 22)) continue;
+        const f = active ? 270 + 210 * motion.strength : 120 + 90 * bass;
+        if (active) {
+          add(150);
+          say('+150', b.x, b.y - 20, table.hues[k.band]);
+        }
         b.vx += dx / d * f; b.vy += dy / d * f;
         spray(b.x, b.y, table.hues[k.band], 6);
         tally('bumps'); add(50);
@@ -234,7 +241,7 @@
     if (d >= min || !d) return;
     const nx = dx / d, ny = dy / d;
     b.x = k.x + nx * min; b.y = k.y + ny * min;
-    const vn = b.vx * nx + b.vy * ny, out = 330 + 230 * [bass, mid, high][k.band];
+    const vn = b.vx * nx + b.vy * ny, out = 330 + 230 * [bass, mid, high][k.band] + (k.band === motion.band ? 145 * motion.pulse : 0);
     if (vn < out) { b.vx += (out - vn) * nx; b.vy += (out - vn) * ny; }
     if (k.hit < .8) { tally('bumps'); add(100); spray(k.x + nx * k.r, k.y + ny * k.r, table.hues[k.band], 7); }
     k.hit = 1; b.kicks = 0;
@@ -296,7 +303,8 @@
   }
   function moveBall(b, dt) {
     if (b === saucer.ball) return;
-    b.vy += G * dt;
+    // Bass briefly suspends the ball. Faster beats shorten the return arc.
+    b.vy += G * dt * (b.lane ? 1 : .65 + .35 * motion.pace - .48 * motion.pulse * bass);
     const v = Math.hypot(b.vx, b.vy);
     if (v > VMAX) { b.vx *= VMAX / v; b.vy *= VMAX / v; }
     const px = b.x, py = b.y;
@@ -607,8 +615,8 @@
     if (kick > 0) {
       ctx.lineWidth = 2;
       for (const k of bumpers) {
-        ctx.strokeStyle = `hsla(${table.hues[k.band]},90%,70%,${kick * .6})`;
-        ring(ctx, k.x, k.y, k.r + 4 + (1 - kick) * 30);
+        ctx.strokeStyle = `hsla(${table.hues[k.band]},90%,70%,${kick * (k.band === motion.band ? .95 : .32)})`;
+        ring(ctx, k.x, k.y, k.r + 4 + (1 - kick) * (k.band === motion.band ? 68 : 22));
       }
     }
     // Flippers.

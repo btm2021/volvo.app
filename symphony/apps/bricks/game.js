@@ -96,6 +96,7 @@
   }
 
   // ---------- music ----------
+  const motion = window.createBeatMotion();
   function listen(dt) {
     // Read exactly once per frame: the beat flag is consumed by the read.
     const s = window.rhythm?.sample() || {};
@@ -105,7 +106,12 @@
     mid = ease(mid, s.mid ?? pulse * .7);
     high = ease(high, s.high ?? pulse * pulse);
     energy += ((s.level ?? pulse) - energy) * Math.min(1, dt * 1.6);
-    if (s.beat) { wave = 0; for (const b of balls) spray(b.x, b.y, 200, 3, .5); }
+    motion.update(dt, s.bass ?? bass, s.mid ?? mid, s.high ?? high, s.beat);
+    if (motion.hit) { wave = 0;
+      for (const b of balls) {
+        b.charge = true;
+        spray(b.x, b.y, [22,164,280][motion.band], 5, .7);
+      } }
     loud = energy > .5 ? loud + dt : 0;
     splitCooldown -= dt;
     if (loud > 1.2 && splitCooldown <= 0 && balls.length === 1 && !clearTimer) split();
@@ -172,6 +178,21 @@
       const dx = b.x - clamp(b.x, q.x, q.x + q.w), dy = b.y - clamp(b.y, q.y, q.y + q.h);
       if (dx * dx + dy * dy > r * r) continue;
       smash(k, q);
+      // One charged collision per ball per accent. Bass cracks armour,
+      // mids spread across a row and highs drill into the column.
+      if (b.charge && motion.pulse > .12) {
+        b.charge = false;
+        score += 15;
+        if (motion.band === 0 && k.hp) smash(k, q);
+        else for (const other of bricks) {
+          if (!other.hp || other === k || time < other.born) continue;
+          const dx = Math.abs(other.c - k.c), dy = Math.abs(other.r - k.r);
+          if (motion.band === 0 ? dx + dy === 1 :
+              motion.band === 1 ? !dy && dx === 1 : !dx && dy === 1)
+            smash(other, brickRect(other));
+        }
+        spray(b.x, b.y, [22,164,280][motion.band], 14, 1.5);
+      }
       if (b.pierce) continue;
       if (Math.abs(dx) > Math.abs(dy)) b.vx = Math.sign(dx) * Math.abs(b.vx);
       else b.vy = (Math.sign(dy) || -Math.sign(b.vy)) * Math.abs(b.vy);
@@ -179,7 +200,7 @@
     }
   }
   function moveBall(b, dt) {
-    const r = ballR(), speed = baseSpeed() * (.82 + .45 * energy);
+    const r = ballR(), speed = baseSpeed() * (.82 + .30 * energy + .16 * motion.pulse) * (.4 + .6 * motion.pace);
     const now = Math.hypot(b.vx, b.vy) || 1;
     b.vx *= speed / now; b.vy *= speed / now;
     // Never let the ball drift sideways for ever.
@@ -279,7 +300,8 @@
       // Each kick sends a ring of light from the bottom row to the top.
       const ripple = Math.max(0, 1 - Math.abs(wave - (ROWS - k.r) / ROWS) * 5);
       const shimmer = mid * 9 * Math.sin(time * 3 + k.c * .7 + k.r);
-      const lit = 50 + shimmer + ripple * 26 + k.hit * 35;
+      const band = Math.floor(k.c * 3 / cols);
+      const lit = 43 + 19 * [bass, mid, high][band] + (band === motion.band ? motion.pulse * 19 : 0) + shimmer + ripple * 26 + k.hit * 35;
       const inset = (1 - grow) * q.w / 2;
       ctx.globalAlpha = k.hp ? grow : k.hit;
       ctx.fillStyle = `hsl(${hue},${k.hp ? 72 : 90}%,${clamp(lit, 20, 92)}%)`;
@@ -302,7 +324,7 @@
         const f = (i + 2) / b.trail.length;
         light(b.pierce ? 30 : 190, b.trail[i], b.trail[i + 1], r * 4 * f, r * 4 * f, f * .45);
       }
-      light(b.pierce ? 30 : 190, b.x, b.y, r * (6 + 4 * bass), r * (6 + 4 * bass), .8);
+      light(b.charge && motion.pulse ? [22,164,280][motion.band] : b.pierce ? 30 : 190, b.x, b.y, r * (6 + 4 * bass), r * (6 + 4 * bass), .8);
     }
     for (const p of sparks) light(p.hue, p.x, p.y, 4 + p.life * 12, 4 + p.life * 12, p.life * 1.6);
     light(172, paddle.x, py + 5, paddle.w * 1.7, 46 + 40 * bass, .35 + .45 * bass);

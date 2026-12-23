@@ -590,8 +590,38 @@ ui.redeployBtn.onclick = resetRun;
    ===================================================================== */
 let lastTime = performance.now(), spawnTimer = 0;
 
-function update(rawDt, nowMs) {
+const motion = window.createBeatMotion();
+    function playAccent() {
+      const colour = [24, 170, 285][motion.band];
+      const power = motion.strength;
+      if (motion.band === 0) {
+        // A limited bass shield clears nearby shots, never the whole field.
+        const radius = 44 + power * 68;
+        addWave(ship.x, ship.y, colour, radius, 3);
+        let budget = 3;
+        for (let i = enemyBullets.length - 1; i >= 0 && budget; i--) {
+          const b = enemyBullets[i];
+          if (Math.hypot(b.x - ship.x, b.y - ship.y) > radius) continue;
+          addParticles(b.x, b.y, colour, 4, .6);
+          enemyBullets.splice(i, 1);
+          budget--;
+        }
+      } else {
+        const guided = motion.band === 1;
+        const angles = guided ? [-.45, .45] : [-.52, -.26, 0, .26, .52];
+        for (const a of angles) {
+          if (bullets.length >= 140) break;
+          const x = ship.x + Math.sin(a) * 32;
+          bullets.push({ x, y:ship.y, vx:Math.sin(a)*12, vy:-Math.cos(a)*12,
+            hue:colour, size:guided ? 4 : 2.5, homing:guided, trail:[],
+            dmg:dmgMult() * (guided ? .95 : .48) * (.7 + power * .6) });
+        }
+        addWave(ship.x, ship.y, colour, guided ? 70 : 110, 2);
+      }
+    }
+    function update(rawDt, nowMs) {
     updateAudio(nowMs);
+      motion.update(rawDt, audio.bass, audio.mid, audio.treble, audio.beat);
     if (hitStop > 0) { hitStop -= rawDt; return; }
     if (gameState === 'upgrading') {
         upgradeTimer -= rawDt;
@@ -610,7 +640,7 @@ function update(rawDt, nowMs) {
     hue += (sectorHue - hue) * 0.01 + audio.mid * 0.08;
     shake *= 0.86;
     gridScroll = (gridScroll + (1.2 + audio.bass * 2.5) * slowMo) % 48;
-    if (audio.beat) addWave(ship.x, ship.y, hue, 88 + audio.bass * 115, 1.3);
+    if (motion.hit && gameState === 'playing') playAccent();
 
     for (const n of nebulae) { n.x += n.vx; n.y += n.vy; if (n.y > height + n.r) { n.y = -n.r; n.x = Math.random() * width; } }
     for (const s of stars) { s.y += s.speed * (1 + audio.bass * 2.2) * slowMo; if (s.y > height) { s.y = -4; s.x = Math.random() * width; } }
@@ -641,7 +671,7 @@ function update(rawDt, nowMs) {
         ship.angle = ship.vx * 0.05;
         ship.trail.unshift({ x: ship.x, y: ship.y + 15 }); if (ship.trail.length > 15) ship.trail.pop();
 
-        ship.fireCd -= dt;
+        ship.fireCd -= dt * (.5 + .5 * motion.pace);
         const rate = Math.max(0.06, (ship.ovrTimer > 0 ? 0.08 : 0.185) - audio.bass * 0.05 - ship.mods.overclock * 0.015);
         if (ship.fireCd <= 0 && (isPlaying || audioMode === 'cloud' || enemies.length > 0 || activeBoss)) { fireWeapons(); ship.fireCd = rate; }
 
@@ -659,7 +689,7 @@ function update(rawDt, nowMs) {
         if (wave % 2 === 0 && !activeBoss && !bossSpawnedForWave) { spawnBoss(); bossSpawnedForWave = true; }
         if (!activeBoss) {
             spawnTimer -= dt;
-            if (spawnTimer <= 0 && enemies.length < 18) { spawnEnemy(); spawnTimer = Math.max(0.42, 1.32 - wave * 0.07 - audio.mid * 0.48); }
+            if (spawnTimer <= 0 && enemies.length < 18) { spawnEnemy(); spawnTimer = Math.max(0.42, (1.32 - wave * 0.07 - audio.mid * 0.48) / (.6 + .4 * motion.pace)); }
         }
 
         if (activeBoss) {
@@ -1028,7 +1058,7 @@ function render(nowMs) {
             poly(0, 0, 7.5, 4, 0); ctx.fillStyle = '#c4b5fd'; ctx.fill(); ctx.restore();
         }
         ctx.save(); ctx.translate(ship.x, ship.y); ctx.rotate(ship.angle);
-        const flame = 11 + audio.bass * 13 + Math.random() * 5;
+        const flame = 11 + audio.bass * 13 + audio.treble * 8 + motion.pulse * 16;
         ctx.fillStyle = '#38bdf8';
         ctx.beginPath(); ctx.moveTo(-6, 12); ctx.lineTo(-3, 12 + flame); ctx.lineTo(0, 12); ctx.fill();
         ctx.beginPath(); ctx.moveTo(0, 12); ctx.lineTo(3, 12 + flame); ctx.lineTo(6, 12); ctx.fill();
