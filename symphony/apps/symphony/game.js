@@ -180,12 +180,13 @@ function hideWelcome() {
     setTimeout(() => ui.welcomeOverlay.style.display = 'none', 500);
 }
 function playBuiltIn() {
+    if (window.beatFeel?.nativeMusic) return;
     initAudio(); if (audioMode === 'file') ui.audioEl.pause();
     audioMode = 'synth'; isPlaying = true; hideWelcome(); startSynth(); setPlayUI();
     showBanner();
 }
 function loadFile(file) {
-    if (audioMode === 'cloud') return;
+    if (window.beatFeel?.nativeMusic || audioMode === 'cloud') return;
     if (!file) return;
     initAudio(); stopSynth();
     if (ui.audioEl.src) URL.revokeObjectURL(ui.audioEl.src);
@@ -198,7 +199,7 @@ function loadFile(file) {
     ui.audioEl.play().then(() => { setPlayUI(); showToast(`Playing: ${name}`); showBanner(); }).catch(() => {playBuiltIn();showToast('Không đọc được tệp, đang dùng nhạc nền')});
 }
 function togglePlay() {
-    if (audioMode === 'cloud') { $('play').click(); return; }
+    if (window.beatFeel?.nativeMusic || audioMode === 'cloud') { $('play').click(); return; }
     if (!audioCtx) { playBuiltIn(); return; }
     if (audioCtx.state === 'suspended') audioCtx.resume();
     isPlaying = !isPlaying;
@@ -223,7 +224,7 @@ ui.progressBar.onclick = (e) => {
     ui.audioEl.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * ui.audioEl.duration;
 };
 let dragDepth = 0;
-window.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; ui.dropOverlay.classList.remove('opacity-0', 'pointer-events-none'); });
+window.addEventListener('dragenter', (e) => { e.preventDefault(); if (window.beatFeel?.nativeMusic) return; dragDepth++; ui.dropOverlay.classList.remove('opacity-0', 'pointer-events-none'); });
 window.addEventListener('dragleave', (e) => { e.preventDefault(); if (--dragDepth <= 0) { dragDepth = 0; ui.dropOverlay.classList.add('opacity-0', 'pointer-events-none'); } });
 window.addEventListener('dragover', (e) => e.preventDefault());
 window.addEventListener('drop', (e) => {

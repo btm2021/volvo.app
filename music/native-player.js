@@ -1,0 +1,224 @@
+// Beat Feel is a remote for the car's Music screen. No player, audio device,
+// playlist URL, media session or playback state is owned by this page.
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const sheet = $('sheet'), seek = $('seek'), art = $('art');
+  const now = () => performance.now();
+  const time = ms => Math.floor(ms / 60000) + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0');
+  const safeMs = n => Number.isFinite(n) && n >= 0 ? n : 0;
+  const endpoint = () => window === window.top && typeof window.FjordMusic?.postMessage === 'function'
+    ? window.FjordMusic : null;
+
+  let channel = null, state = null, queue = [], queueKey = null;
+  let seekOwner = null;
+  let lastState = -Infinity, lastSubscribe = -Infinity, paintingIcon = null, paintedConnection = null, artKey = '';
+  let frame = null, frameAt = -Infinity, kickAt = -Infinity, kickPending = false, bassFloor = 0;
+  let signalStatus = 'idle';
+  const quiet = Object.freeze({beat:false, pulse:0});
+  const live = () => !!state && !document.hidden && now() - lastState < 5000;
+  const audible = () => live() && state.playing && !state.buffering;
+  const position = () => {
+    if (!state) return 0;
+    const ms = state.positionMs + (audible() ? Math.min(1500, now() - lastState) : 0);
+    return state.durationMs ? Math.min(ms, state.durationMs) : ms;
+  };
+  function clearSignal(status = 'idle') {
+    frame = null; frameAt = kickAt = -Infinity; kickPending = false; bassFloor = 0;
+    signalStatus = status;
+  }
+  function receiveSpectrum(status, bands) {
+    if (!audible() || status !== 'engine' || !Array.isArray(bands) || bands.length !== 3 ||
+        !bands.every(x => Number.isInteger(x) && x >= 0 && x <= 1000)) {
+      clearSignal(status === 'unavailable' ? status : 'idle'); return;
+    }
+    const t = now(), [bass, mid, high] = bands.map(x => x / 1000);
+    if (!frame || t - frameAt > 250) {
+      bassFloor = bass; kickPending = false;
+    } else {
+      const delta = bass - bassFloor;
+      if (bass - frame.bass > .035 && delta > .055 && t - kickAt > 200) {
+        kickPending = true; kickAt = t;
+      }
+      bassFloor += (1 - Math.exp(-(t - frameAt) / 450)) * delta;
+    }
+    const level = bass * .5 + mid * .35 + high * .15;
+    frame = {bass, mid, high, level, pulse:Math.max(level, bass)};
+    frameAt = t; signalStatus = 'engine';
+  }
+  function sample() {
+    const t = now();
+    if (!audible() || !frame || t - frameAt > 250) return null;
+    const beat = kickPending && t - kickAt < 150 && frame.level > 0;
+    kickPending = false;
+    return {...frame, beat};
+  }
+  // Both game APIs share the same measurements. The beat is consumed once;
+  // no microphone, generated BPM, or simulated levels when a source has no FFT.
+  window.fjordOutput = {sample};
+  window.rhythm = {position, sample:() => sample() || quiet};
+
+  const fft = document.createElement('small');
+  fft.id = 'outputMix'; fft.textContent = 'FFT · dừng';
+  fft.title = 'Phổ âm trực tiếp của ứng dụng Nhạc trên xe';
+  document.querySelector('#deck > .now').append(fft);
+
+  function send(cmd, fields = {}) {
+    if (!channel || document.hidden || (cmd !== 'subscribe' && !live())) return false;
+    try { channel.postMessage(JSON.stringify({v:1, cmd, ...fields})); return true; }
+    catch { lastState = -Infinity; clearSignal(); paint(); return false; }
+  }
+  function subscribe() {
+    if (document.hidden) return;
+    lastSubscribe = now();
+    const port = endpoint();
+    if (!port) return;
+    // Android WebMessageListener replies only to this document. Do not accept
+    // window 'message' events or commands from pages, opener, or child frames.
+    channel = port;
+    channel.onmessage = event => {
+      let msg;
+      try { msg = JSON.parse(event.data); } catch { return; }
+      if (!msg || msg.v !== 1 || document.hidden) return;
+      if (msg.type === 'state') receiveState(msg.state);
+      else if (msg.type === 'spectrum') receiveSpectrum(msg.status, msg.bands);
+    };
+    send('subscribe');
+  }
+
+  function paintQueue() {
+    const list = $('list'), query = $('filter').value.trim().toLocaleLowerCase('vi');
+    list.replaceChildren();
+    $('total').textContent = $('count').textContent = queue.length + ' bài';
+    const currentKey = queueKey;
+    for (const [i, track] of queue.entries()) {
+      if (!track || !(track.title + ' ' + track.artist).toLocaleLowerCase('vi').includes(query)) continue;
+      const row = document.createElement('button'), name = document.createElement('span'), by = document.createElement('small');
+      row.type = 'button'; name.textContent = (i + 1) + '  ' + (track.title || 'Chưa có tiêu đề'); by.textContent = track.artist || '';
+      const active = !!state && (state.trackId ? track.id === state.trackId : i === state.index);
+      if (active) { row.className = 'current'; row.setAttribute('aria-current', 'true'); }
+      row.append(name, by);
+      row.disabled = !live() || (!track.id && currentKey == null);
+      row.onclick = () => {
+        const target = track.id ? {trackId:track.id} : {index:i};
+        if (currentKey != null) target.queueKey = currentKey;
+        if (send('select', target)) sheet.close();
+      };
+      list.append(row);
+    }
+    if (!list.childElementCount) list.textContent = query ? 'Không tìm thấy bài phù hợp.' :
+      live() ? 'Danh sách trống. Thêm bài trong ứng dụng Nhạc trên xe.' : 'Chưa nhận được danh sách từ ứng dụng Nhạc.';
+  }
+  function showQueue() {
+    $('filter').value = ''; paintQueue();
+    if (!sheet.open) sheet.showModal();
+  }
+  function receiveState(s) {
+    if (!s || typeof s.playing !== 'boolean' || !Number.isFinite(s.positionMs)) return;
+    const next = {
+      playing:s.playing, buffering:s.buffering === true, ready:s.ready === true,
+      index:Number.isInteger(s.index) ? s.index : -1, trackId:s.trackId ?? null,
+      title:typeof s.title === 'string' ? s.title : '', artist:typeof s.artist === 'string' ? s.artist : '',
+      positionMs:safeMs(s.positionMs), durationMs:safeMs(s.durationMs),
+      artwork:typeof s.artwork === 'string' ? s.artwork : ''
+    };
+    const changed = !state || next.trackId !== state.trackId || next.index !== state.index;
+    const wasLive = live();
+    if (changed || !wasLive || next.playing !== state.playing || next.buffering !== state.buffering)
+      clearSignal();
+    state = next; lastState = now();
+    // Heartbeats omit the queue. An explicit empty array, on the other hand,
+    // means the Music library is empty and must also clear the game's queue.
+    const synced = Array.isArray(s.queue);
+    if (synced) { queue = s.queue; queueKey = s.queueKey ?? null; }
+    if (synced || changed || !wasLive) {
+      $('total').textContent = $('count').textContent = queue.length + ' bài';
+      if (sheet.open) paintQueue();
+    }
+    paint();
+  }
+  function paint() {
+    const connected = live(), compatible = !!endpoint(), active = connected && (state.playing || state.buffering);
+    if (connected !== paintedConnection) {
+      paintedConnection = connected;
+      if (sheet.open) paintQueue();
+    }
+    if (paintingIcon !== active) {
+      paintingIcon = active; window.dockPlayIcon(active);
+      $('play').ariaLabel = active ? 'Tạm dừng' : 'Phát';
+    }
+    const ready = connected && (state.ready || queue.length > 0);
+    $('play').disabled = !active && !ready;
+    $('prev').disabled = $('next').disabled = !ready;
+    $('queue').disabled = !connected;
+    $('reload').disabled = !connected;
+    seek.disabled = !connected || !(state.durationMs > 0);
+    const track = state && queue[state.index];
+    const title = connected ? state.title || track?.title || 'Chưa chọn bài' : 'Nhạc trên xe';
+    const artist = connected ? (state.buffering ? 'Đang tải…' : state.artist || track?.artist || 'Ứng dụng Nhạc') :
+      compatible ? 'Đang kết nối với ứng dụng Nhạc…' : 'Cập nhật Volvo Cockpit để đồng bộ bài hát và phổ âm.';
+    if ($('title').textContent !== title) $('title').textContent = title;
+    if ($('artist').textContent !== artist) $('artist').textContent = artist;
+    const photo = connected ? state.artwork || track?.artwork || '' : '';
+    if (photo !== artKey) {
+      artKey = photo;
+      art.src = typeof photo === 'string' && /^https:\/\//i.test(photo) ? photo : '../art/sea.webp';
+    }
+    const ms = connected ? position() : 0, duration = connected ? state.durationMs : 0;
+    if (!seek.matches(':active')) {
+      seek.value = duration ? Math.round(1000 * ms / duration) : 0;
+      seek.style.setProperty('--p', seek.value / 10 + '%');
+      $('pos').textContent = time(ms);
+    }
+    $('end').textContent = time(duration);
+    const fftLabel = !connected ? 'FFT · —' : !audible() ? 'FFT · dừng' :
+      signalStatus === 'unavailable' ? 'FFT · không có' : now() - frameAt > 250 ? 'FFT · chờ' :
+      frame?.level > 0 ? 'FFT ✓' : 'FFT · 0';
+    if (fft.textContent !== fftLabel) fft.textContent = fftLabel;
+  }
+  art.referrerPolicy = 'no-referrer';
+  art.onerror = () => { if (art.getAttribute('src') !== '../art/sea.webp') art.src = '../art/sea.webp'; };
+  $('source').hidden = typeof window.VolvoCockpit?.openMusic !== 'function';
+  $('source').onclick = () => window.VolvoCockpit?.openMusic();
+  $('play').onclick = () => { if (live()) send(state.playing || state.buffering ? 'pause' : 'play'); };
+  $('next').onclick = () => send('next'); $('prev').onclick = () => send('previous');
+  $('queue').onclick = showQueue; $('close').onclick = () => sheet.close(); $('filter').oninput = paintQueue;
+  $('reload').onclick = () => send('refresh');
+  const startSeek = () => { if (live()) seekOwner = {id:state.trackId, index:state.index, durationMs:state.durationMs}; };
+  seek.onpointerdown = startSeek;
+  seek.onpointercancel = () => { seekOwner = null; };
+  seek.oninput = () => {
+    if (!seekOwner) startSeek(); // keyboard / assistive input
+    seek.style.setProperty('--p', seek.value / 10 + '%');
+    $('pos').textContent = time((seekOwner?.durationMs || 0) * seek.value / 1000);
+  };
+  seek.onchange = () => {
+    const owner = seekOwner; seekOwner = null;
+    if (live() && owner?.durationMs && owner.id === state.trackId && owner.index === state.index)
+      send('seek', {trackId:owner.id, positionMs:Math.round(owner.durationMs * seek.value / 1000)});
+    paint();
+  };
+  const start = $('startChill');
+  if (start) start.onclick = () => window.startChillMode?.();
+
+  function suspend() {
+    if (channel) {
+      try { channel.postMessage(JSON.stringify({v:1, cmd:'unsubscribe'})); } catch {}
+      channel.onmessage = null; channel = null;
+    }
+    seekOwner = null; clearSignal(); lastState = -Infinity;
+  }
+  function resume() { clearSignal(); lastState = -Infinity; subscribe(); paint(); }
+  // Losing or hiding a game only drops the visual subscription, not the music.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) suspend(); else resume();
+  });
+  window.addEventListener('pagehide', suspend);
+  window.addEventListener('pageshow', e => { if (e.persisted) resume(); });
+  setInterval(() => {
+    if (document.hidden) return;
+    if (!live() && now() - lastSubscribe > 4000) subscribe();
+    paint();
+  }, 1000);
+  subscribe(); paint();
+})();

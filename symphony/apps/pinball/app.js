@@ -8,7 +8,7 @@ beatFeel.app({
 <div class="eyebrow"><i></i> FJORD &nbsp; / &nbsp; PINBALL</div>
 <h1>Sóng</h1>
 <p>Bi tự phóng và nảy theo nhạc. Chạm vào bàn để ẩn hoặc hiện điều khiển.</p>
-<button id="startChill" class="primary"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M6 3v18l15-9z"/></svg>Phát nhạc &amp; chơi</button>
+<button id="startChill" class="primary"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M6 3v18l15-9z"/></svg>Vào bàn bi</button>
 <small>Chỉ chơi khi xe đã đỗ.</small></div></section>
 <section id="deck" hidden></section>
 `,

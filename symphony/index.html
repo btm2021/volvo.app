@@ -1,15 +1,31 @@
 <!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Beat Feel · Fjord</title><link rel="stylesheet" href="../deck.css"><link rel="stylesheet" href="../music/ui.css?v=4">
 <script>
-// Beat Feel: every app that uses FFT runs from this page, because the Android app only
-// sends audio levels to this path. ?app=<folder in apps/> picks the app.
+// Every Beat Feel app shares the same Android music/FFT entry point.
 // Each apps/<id>/app.js calls beatFeel.app() with its styles, markup and scripts.
 (()=>{
   const query=new URLSearchParams(location.search), asked=query.get('app')||'';
   const id=/^[a-z0-9-]+$/.test(asked)?asked:'symphony';
   const script=src=>'<script src="'+src+'"><\/script>';
-  window.beatFeel={app({title,css,html,scripts}){
+  // The bridge and UA are installed before navigation. Older APKs still expose
+  // VolvoCockpit. They must NOT silently start another player while native music runs.
+  const nativeMusic=!!(window.FjordMusic || window.VolvoCockpit || window.AndroidVolvoSteering ||
+    /\bFjordBeatHost\/\d+/.test(navigator.userAgent));
+  window.beatFeel={nativeMusic,app({title,css,html,scripts}){
     document.title=title;
+    if(nativeMusic){
+      const nativeFiles={
+        '../music/ui.js':'../music/ui.js?v=shared-1',
+        '../music/rhythm.js':'../music/native-player.js?v=1',
+        '../music/android-output.js':null,
+        '../music/player.js':null,
+        'apps/symphony/game.js':'apps/symphony/game.js?v=shared-1',
+      };
+      scripts=scripts.map(src=>{
+        const path=src.split('?')[0];
+        return Object.prototype.hasOwnProperty.call(nativeFiles,path)?nativeFiles[path]:src;
+      }).filter(Boolean);
+    }
     // Pinball has its own live cabinet presentation.
     if(["symphony","bricks","defense","race","city","aquarium","koi","snake","blocks","prism"].includes(id)){
       const cover=id==='aquarium'?'apps/aquarium/assets/forest.webp':'../art/games/'+id+'-cover.svg';
@@ -26,7 +42,7 @@
     document.write(css.map(href=>'<link rel="stylesheet" href="'+href+'">').join('')+
       '<body>'+html+scripts.map(script).join(''));
   }};
-  const revision=query.get('v')||'3';
+  const revision=(nativeMusic?'shared-1-':'')+(query.get('v')||'3');
   document.write(script('apps/'+id+'/app.js?v='+encodeURIComponent(id==='aquarium'?'garden-1-'+revision:revision)));
 })();
 </script>

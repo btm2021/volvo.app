@@ -7,14 +7,14 @@ beatFeel.app({
 <section id="welcomeOverlay"><div class="hero">
 <div class="eyebrow">Fjord &nbsp; / &nbsp; Arcade &nbsp; 01</div>
 <h1>Symphony<span>Evolution</span></h1>
-<p>Nghe playlist Prism trên SoundCloud. AI tự lái và nâng cấp tàu. Chạm vào trận đấu để ẩn hoặc hiện điều khiển.</p>
-<button id="startChill" class="primary">▶ &nbsp; Nghe nhạc &amp; xem AI</button>
-<details><summary>Chơi với nhạc nền hoặc tệp riêng</summary>
+<p>Tàu tự lái và nâng cấp theo bản nhạc đang phát. Chạm vào trận đấu để ẩn hoặc hiện điều khiển.</p>
+<button id="startChill" class="primary">▶ &nbsp; Vào trận</button>
+<details ${beatFeel.nativeMusic?'hidden':''}><summary>Chơi với nhạc nền hoặc tệp riêng</summary>
 <div class="row"><select id="intensitySelect" aria-label="Nhạc nền"><option value="chill">Midnight Drift · 92</option><option value="synth" selected>Neon Horizon · 118</option><option value="electro">Hyper Pulse · 132</option></select>
 <input aria-label="Âm lượng" id="volumeSlider" type="range" min="0" max="1" step=".02" value=".55"></div>
 <div class="row"><button class="primary" id="startSynthBtn">Xuất kích ↗</button><button id="startUploadBtn">Nhạc riêng</button></div>
 </details><small>Chỉ chơi khi xe đã đỗ.</small></div></section>
-<input id="audioFileInput" hidden type="file" accept="audio/*"><audio id="audioElement" loop></audio>
+<input id="audioFileInput" hidden type="file" accept="audio/*">${beatFeel.nativeMusic?'':'<audio id="audioElement" loop></audio>'}
 <div id="topLeftHud">Khu <b id="sectorText"></b> · Đợt <b id="waveText"></b><br><strong id="scoreText"></strong> &nbsp; ⬡ <span id="scrapText"></span><div id="weaponTierBadge"></div><div id="activeBuffs"></div></div>
 <div id="topRightHud">Giáp <b id="hpText"></b><div class="meter"><i id="hpFill"></i></div>Khiên <b id="shieldText"></b><div class="meter"><i id="shieldFill"></i></div>Cấp <b id="levelText"></b> · <span id="xpPct"></span><div class="meter"><i id="xpFill"></i></div></div>
 <div id="bossHud" class="opacity-0"><b id="bossName"></b> <span id="bossHpText"></span><div class="meter"><i id="bossHpFill"></i></div></div>

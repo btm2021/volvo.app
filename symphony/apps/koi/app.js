@@ -10,7 +10,7 @@ beatFeel.app({
 <div class="eyebrow">Fjord &nbsp; / &nbsp; Beat Feel</div>
 <h1>Hồ<span>Koi</span></h1>
 <p>Cần tự thả theo nhạc. Chạm mặt nước để rải mồi, chạm cá để xem tên.</p>
-<button id="startChill" class="primary">▶ &nbsp; Nghe nhạc &amp; câu cá</button>
+<button id="startChill" class="primary">▶ &nbsp; Bắt đầu câu cá</button>
 <small>Chỉ chơi khi xe đã đỗ.</small></div></section>
 <section id="deck" hidden></section>
 `,

@@ -7,8 +7,8 @@ beatFeel.app({
 <section id="welcomeOverlay"><div class="hero">
 <div class="eyebrow">Fjord &nbsp; / &nbsp; Beat Feel</div>
 <h1>Xếp Khối<span>Rơi</span></h1>
-<p>Nghe playlist SoundCloud, AI tự xoay và thả khối theo nhịp trống. Chạm vào màn chơi để ẩn hoặc hiện điều khiển.</p>
-<button id="startChill" class="primary">▶ &nbsp; Nghe nhạc &amp; xem AI</button>
+<p>Các khối tự xoay và rơi theo nhịp trống của bài đang phát. Chạm vào màn chơi để ẩn hoặc hiện điều khiển.</p>
+<button id="startChill" class="primary">▶ &nbsp; Vào bàn xếp hình</button>
 <small>Chỉ chơi khi xe đã đỗ.</small></div></section>
 <section id="deck" hidden></section>
 `,

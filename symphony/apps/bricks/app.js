@@ -7,8 +7,8 @@ beatFeel.app({
 <section id="welcomeOverlay"><div class="hero">
 <div class="eyebrow">Fjord &nbsp; / &nbsp; Beat Feel</div>
 <h1>Gạch<span>Nhịp</span></h1>
-<p>Nghe playlist SoundCloud, bi tự phá gạch theo nhạc. Chạm vào màn chơi để ẩn hoặc hiện điều khiển.</p>
-<button id="startChill" class="primary">▶ &nbsp; Nghe nhạc &amp; xem AI</button>
+<p>Bi tự phá gạch theo bài hát đang phát. Chạm vào màn chơi để ẩn hoặc hiện điều khiển.</p>
+<button id="startChill" class="primary">▶ &nbsp; Vào sân gạch</button>
 <small>Chỉ chơi khi xe đã đỗ.</small></div></section>
 <section id="deck" hidden></section>
 `,
