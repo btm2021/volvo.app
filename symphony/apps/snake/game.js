@@ -170,6 +170,7 @@
     place();
     snake = startSnake();
     lastTail = snake[snake.length - 1];
+    target = -1; remaining = due = 0;
     grow = 0; orbs = []; eaten = 0; hunger = 0; acc = 0; levelTime = 0; ending = 0; spawnWait = 0;
     sparks = []; rings = []; tiles = []; waves = [];
     for (let i = 0; i < 3; i++) spawn();
@@ -245,7 +246,13 @@
       const v = follow(path);
       block(v.body, v.g);
       flood(v.body[0]);
-      if (dist[v.body[v.body.length - 1]] > 0) return path[0];
+      if (dist[v.body[v.body.length - 1]] > 0) {
+        const meal = path.findIndex(c => orbAt[c]);
+        if (target !== path[meal] || remaining !== meal + 2) due = 0;
+        target = path[meal];
+        remaining = meal + 1;
+        return path[0];
+      }
     }
     // Otherwise stall: stay connected to the tail and take the long way round.
     block(snake, grow);
@@ -266,10 +273,55 @@
       const score = (d > 0 ? 1e6 + d * 10 : room * 10) + hug * 4 + noise;
       if (score > top) { top = score; pick = c; }
     }
+    target = -1; remaining = due = 0;
     return pick;
   }
 
   // ---------- music ----------
+  // Estimate tempo from observed attacks, independently of sustained loudness.
+  const gaps = [];
+  let lastHit = -Infinity, period = 0, speed = 4, ripplePhase = 0;
+  let target = -1, remaining = 0, due = 0;
+  function attack(now) {
+    const gap = now - lastHit;
+    if (gap < .25) return false;
+    lastHit = now;
+    due = 0;
+    if (gap > 1.35) {
+      gaps.length = 0;
+      period = 0;
+    } else {
+      gaps.push(gap);
+      if (gaps.length > 5) gaps.shift();
+      const sorted = gaps.slice().sort((a,b) => a-b);
+      const median = sorted[sorted.length >> 1];
+      const steady = gaps.filter(g => Math.abs(g - median) < .18 * median);
+      period = steady.length >= 2 ? steady.reduce((a,b) => a+b, 0) / steady.length : 0;
+    }
+    return true;
+  }
+  function drive(dt) {
+    const now = performance.now() / 1000;
+    const locked = period && now - lastHit < period * 2.2;
+    // Deep sustained notes add weight, not a false high tempo.
+    const depth = Math.max(0, bass - high);
+    const pace = locked ? 4.6 / period : 3.6 + 4 * energy + 3 * high;
+    let desired = clamp(pace * (1 - .24 * depth) + 2.8 * kick + .9 * high, 3, 18);
+    if (locked && remaining && target >= 0) {
+      const distance = remaining - acc;
+      if (!due) {
+        const arrival = now + distance / desired;
+        due = lastHit + Math.max(1, Math.round((arrival - lastHit) / period)) * period;
+      }
+      if (due > now) {
+        const aligned = distance / (due - now);
+        desired = clamp(aligned, desired * .74, desired * 1.26);
+      }
+    } else due = 0;
+    speed += (clamp(desired, 3, 19) - speed) * (1 - Math.exp(-dt * (kick > .6 ? 20 : 7)));
+    ripplePhase += dt * (speed + 6 * high);
+    return dt * speed;
+  }
   function listen(dt) {
     // Read exactly once per frame: the beat flag is consumed by the read.
     const s = window.rhythm?.sample() || {};
@@ -280,7 +332,7 @@
     high = ease(high, s.high ?? pulse * pulse);
     energy += (clamp(s.level ?? pulse, 0, 1) - energy) * Math.min(1, dt * 1.6);
     kick = Math.max(0, kick - dt * 3.5);
-    if (!s.beat) return;
+    if (!s.beat || !attack(performance.now() / 1000)) return;
     kick = 1;
     if (waves.length < 6) waves.push(0);
     for (let i = 0; i < 7 && tiles.length < 60; i++)
@@ -296,16 +348,26 @@
       sparks.push({ x: cx(c), y: cy(c), vx: rand(-110, 110) * force, vy: rand(-130, 90) * force, life: rand(.35, .9), hue });
   }
   function advance() {
+    // Resolve food when the interpolated head actually reaches its cell.
+    if (orbAt[snake[0]]) eat(snake[0]);
+    if (ending) return;
     const c = choose();
     if (c < 0) { finish('Kẹt đường rồi!', true); return; }
     if (grow > 0) { grow--; lastTail = snake[snake.length - 1]; }
     else lastTail = snake.pop();
     snake.unshift(c);
     moves++; hunger++;
-    if (!orbAt[c]) return;
+  }
+  function eat(c) {
     orbAt[c] = 0;
     const i = orbs.findIndex(o => o.c === c);
-    spray(c, orbs[i].hue, 12);
+    const age = performance.now() / 1000 - lastHit;
+    const sync = age < .10 || (period && Math.abs(age - period) < .085);
+    spray(c, orbs[i].hue, sync ? 30 : 10, sync ? 1.5 : .8);
+    if (sync) {
+      rings.push({ c, t: 0, hue: orbs[i].hue, radius: 6 + bass * 5 });
+      if (waves.length < 6) waves.push(0);
+    }
     orbs.splice(i, 1);
     grow++; eaten++; total++; hunger = 0;
     best = Math.max(best, snake.length + grow);
@@ -320,7 +382,7 @@
     rings = rings.filter(r => r.t < 1);
     for (const t of tiles) t.life -= dt * 1.7;
     tiles = tiles.filter(t => t.life > 0);
-    waves = waves.map(w => w + dt * 45).filter(w => w < snake.length + 6);
+    waves = waves.map(w => w + dt * (16 + speed * 2 + 14 * high)).filter(w => w < snake.length + 6);
 
     if (ending) {
       // The body dissolves from the tail up.
@@ -333,7 +395,7 @@
     }
     levelTime += dt;
     if (!orbs.length || (orbs.length < 2 && spawnWait < -1.2)) spawn();
-    acc += dt * (6 + 7 * energy + 2.5 * kick);
+    acc += drive(dt);
     for (let i = 0; i < 3 && acc >= 1 && !ending; i++) { acc--; advance(); }
     acc = Math.min(acc, 1);
     if (ending) return;
@@ -413,11 +475,11 @@
       const f = i / n;
       // The spectrum runs down the body: bass at the neck, mids in the middle, highs at the tail.
       const band = f < .5 ? bass + (mid - bass) * f * 2 : mid + (high - mid) * (f - .5) * 2;
-      const ripple = band * Math.sin(i * .85 - time * 10);
+      const ripple = band * Math.sin(i * .85 - ripplePhase);
       let flash = 0;
       for (const w of waves) flash = Math.max(flash, 1 - Math.abs(w - i) / 3);
-      const width = size * clamp(.66 - .2 * f + .2 * ripple + .14 * flash, .3, .92);
-      ctx.strokeStyle = `hsl(${Math.round(head + (tail - head) * f)},88%,${Math.round(clamp(56 + 14 * ripple + 30 * flash - 8 * f, 32, 90))}%)`;
+      const width = size * clamp(.66 - .2 * f + .12 * ripple + .19 * flash + .18 * band, .3, 1.06);
+      ctx.strokeStyle = `hsl(${Math.round(head + (tail - head) * f)},88%,${Math.round(clamp(49 + 20 * band + 10 * ripple + 30 * flash - 8 * f, 32, 90))}%)`;
       ctx.lineWidth = width;
       ctx.beginPath(); ctx.moveTo(xs[i + 1], ys[i + 1]); ctx.lineTo(xs[i], ys[i]); ctx.stroke();
     }
@@ -473,7 +535,7 @@
     for (const r of rings) {
       ctx.globalAlpha = (1 - r.t) * .7 * fade;
       ctx.strokeStyle = `hsl(${r.hue},95%,72%)`; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(cx(r.c), cy(r.c), size * (.3 + r.t * 1.5), 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx(r.c), cy(r.c), size * (.3 + r.t * (r.radius || 1.5)), 0, Math.PI * 2); ctx.stroke();
     }
     ctx.globalAlpha = 1;
     for (const o of orbs) {
@@ -547,7 +609,7 @@
   window.beatGame = {
     step,
     stats: () => ({
-      level, length: snake.length, eaten, total, best, clears, deaths, moves, hunger, orbs: orbs.length,
+      speed, period, level, length: snake.length, eaten, total, best, clears, deaths, moves, hunger, orbs: orbs.length,
       sparks: sparks.length, tiles: tiles.length, rings: rings.length, grid: W + 'x' + H, levelTime: Math.round(levelTime),
       broken: new Set(snake).size !== snake.length || snake.some((c, i) => wall[c] || c < 0 || c >= cells ||
         (i && Math.abs(c % W - snake[i - 1] % W) + Math.abs((c / W | 0) - (snake[i - 1] / W | 0)) !== 1))

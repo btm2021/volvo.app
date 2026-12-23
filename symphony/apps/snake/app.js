@@ -7,10 +7,10 @@ beatFeel.app({
 <section id="welcomeOverlay"><div class="hero">
 <div class="eyebrow">Fjord &nbsp; / &nbsp; Beat Feel</div>
 <h1>Rắn<span>Neon</span></h1>
-<p>Nghe playlist SoundCloud, rắn neon tự săn đốm sáng theo nhạc. Chạm vào màn chơi để ẩn hoặc hiện điều khiển.</p>
+<p>Nghe playlist SoundCloud, rắn tăng tốc theo nhịp nhanh, lướt chậm khi nhạc trầm và săn đốm sáng theo tiếng trống. Chạm vào màn chơi để ẩn hoặc hiện điều khiển.</p>
 <button id="startChill" class="primary">▶ &nbsp; Nghe nhạc &amp; xem AI</button>
 <small>Chỉ chơi khi xe đã đỗ.</small></div></section>
 <section id="deck" hidden></section>
 `,
-  scripts:['../music/ui.js?v=4','../music/rhythm.js?v=8','../music/android-output.js?v=4','../deck.js?v=2','apps/snake/game.js?v=1','../music/player.js?v=9']
+  scripts:['../music/ui.js?v=4','../music/rhythm.js?v=8','../music/android-output.js?v=4','../deck.js?v=2','apps/snake/game.js?v=2','../music/player.js?v=9']
 });
