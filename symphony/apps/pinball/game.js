@@ -530,7 +530,12 @@ function coast(c, variant) {
       c.beginPath();c.moveTo(0,295);c.bezierCurveTo(36,413,94,357,114,410);
       c.bezierCurveTo(78,386,70,471,214,451);c.lineTo(214,490);c.lineTo(0,490);c.closePath();
       c.fillStyle=i%3===0?sea:ink;c.fill();
-      c.strokeStyle=i===0?ivory:i%4===0?'#62c3be':'#318592';c.lineWidth=i===0?3:1;c.stroke();
+      c.beginPath();c.moveTo(0,295);c.bezierCurveTo(36,413,94,357,114,410);
+      c.bezierCurveTo(78,386,70,471,187,454);
+      const foam=c.createLinearGradient(90,0,185,0);
+      foam.addColorStop(0,i===0?ivory:i%4===0?'#62c3be':'#318592');
+      foam.addColorStop(1,'#13707800');
+      c.strokeStyle=foam;c.lineWidth=i===0?3:1;c.stroke();
       c.restore();
     }
     c.fillStyle=ivory;
@@ -603,8 +608,14 @@ function steel(c,x,y,r){
       c.fillStyle = `hsl(${h2},60%,62%)`; disc(c, x, y, r);
       c.fillStyle = '#fff9'; disc(c, x - r * .3, y - r * .3, r * .3);
     }
-    c.fillStyle = '#8ba6c0'; c.font = '600 11px system-ui'; c.textAlign = 'center';
+    c.fillStyle = '#ffedc2'; c.font = '700 11px system-ui'; c.textAlign = 'center';
     c.fillText(table.name.toUpperCase(), MID, 686);
+    c.strokeStyle='#ecd7a1';c.lineWidth=1.4;
+    for(const side of [1,-1]){
+      c.save();c.translate(MID,0);c.scale(side,1);
+      for(let i=0;i<3;i++)line(c,61,679+i*3,101-i*9,679+i*3);
+      c.restore();
+    }
   }
 
   function drawTable() {
@@ -661,12 +672,30 @@ function steel(c,x,y,r){
     ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = '#02050d'; disc(ctx, saucer.x, saucer.y, 12);
     ctx.strokeStyle = `hsl(${h2},80%,68%)`; ctx.lineWidth = 2; ring(ctx, saucer.x, saucer.y, 14);
+    ctx.save();
+    ctx.translate(saucer.x,saucer.y);
+    ctx.strokeStyle='#ffe4a1';ctx.lineWidth=1.6;
+    for(let j=0;j<12;j++){
+      ctx.rotate(Math.PI/6);line(ctx,0,-17,0,j%3===0?-22:-19);
+    }
+    ctx.rotate(spin.a*.25);
+    ctx.beginPath();ctx.arc(0,0,8,0,4.4);ctx.arc(0,0,5,4.4,7.4);
+    ctx.strokeStyle='#fca557';ctx.stroke();
+    ctx.restore();
     // Spinner: a plate turning about a horizontal axle.
     const [sx, sy, sw] = table.spinner, tall = Math.cos(spin.a) * 9;
     ctx.strokeStyle = '#7f95ad'; ctx.lineWidth = 2; line(ctx, sx - sw / 2 - 4, sy, sx + sw / 2 + 4, sy);
     ctx.fillStyle = `hsl(${Math.sin(spin.a) > 0 ? h1 : h2},75%,${55 + mid * 25}%)`;
     ctx.fillRect(sx - sw / 2, sy - Math.abs(tall) - 1, sw, Math.abs(tall) * 2 + 2);
 
+    ctx.save();
+    ctx.translate(sx,sy);ctx.scale(1,Math.max(.05,Math.abs(tall)/9));
+    ctx.lineWidth=1.4;ctx.strokeStyle='#f9e9c3';ctx.strokeRect(-sw/2,-9,sw,18);
+    ctx.strokeStyle='#082534';ctx.lineWidth=2.5;
+    for(let i=-1;i<=1;i++){
+      line(ctx,9*i-2,-4,9*i+2,0);line(ctx,9*i+2,0,9*i-2,4);
+    }
+    ctx.restore();
     // Bumpers glow with their own frequency band.
     for (const k of bumpers) {
       const v = [bass, mid, high][k.band], hue = table.hues[k.band], r = k.r * (1 + k.hit * .12);
