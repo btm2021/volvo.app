@@ -44,7 +44,7 @@
     document.write(css.map(href=>'<link rel="stylesheet" href="'+href+'">').join('')+
       '<body>'+html+scripts.map(script).join(''));
   }};
-  const revision='piano-flow-1-'+(nativeMusic?'shared-1-':'')+(query.get('v')||'3');
+  const revision='piano-flow-2-'+(nativeMusic?'shared-1-':'')+(query.get('v')||'3');
   document.write(script('apps/'+id+'/app.js?v='+encodeURIComponent(id==='aquarium'?'ravine-2-'+revision:id==='snake'?'silk-1-'+revision:revision)));
 })();
 </script>

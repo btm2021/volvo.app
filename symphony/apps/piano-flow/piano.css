@@ -1,15 +1,12 @@
-:root{--pf-ink:#e8e5d6;--accent:#dfbf88;color-scheme:dark;background:#0a1521}
-body.piano-flow{--pf-head:clamp(54px,7.1vh,72px);--pf-bottom:0px;background:#0a1521;color:var(--pf-ink)}
-body.piano-flow.pf-dock:not(.cinema){--pf-bottom:calc(var(--dock,0px) + max(10px,env(safe-area-inset-bottom)))}
-.piano-flow .pf-head{position:fixed;inset:0 0 auto;height:var(--pf-head);display:flex;align-items:center;gap:9px;padding:4px max(12px,3vw);background:linear-gradient(110deg,#0d1d28,#172c39 56%,#0e2130);border-bottom:1px solid #b9bcb12d;color:#f4ead5;z-index:7}
-.piano-flow .pf-head a,.piano-flow .pf-head button{border:1px solid #d0c8a737;background:#eceddf0a;color:inherit;min-width:40px;min-height:40px;border-radius:50%;padding:4px;line-height:1}
-.piano-flow .pf-head #pfMusic{padding:5px 14px;min-width:60px;border-radius:22px;font-size:13px}
-.piano-flow .pf-head #pfMusic[aria-expanded=true]{border-color:#bcac87a6}
-.pf-title{margin-right:auto;min-width:0}.pf-title strong{display:block;font:500 clamp(23px,4.5vw,33px)/1.01 Georgia,serif;font-variant-numeric:lining-nums;letter-spacing:-.04em}.pf-title small{display:block;margin-top:3px;font:500 10px/1.15 system-ui;color:#c4c8c2}
-#pfStage{position:fixed;inset:var(--pf-head) 0 var(--pf-bottom);overflow:hidden;background:#0a1521 url('art/salle.svg?v=concert-1') center center/cover no-repeat;isolation:isolate}
-#pfCanvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:manipulation;user-select:none}
-#pfCanvas:focus-visible{outline:2px solid #c3a77b;outline-offset:-3px}
-.piano-flow:not(.pf-dock) #deck,.piano-flow.cinema #deck{display:none}
-.piano-flow #deck :is(#tempo,#outputMix){display:none!important}
-.piano-flow #deck{--accent:#b5dcd1}
-@media(max-height:420px){body.piano-flow{--pf-head:43px}.pf-title strong{font-size:21px}.pf-title small{font-size:9px;margin-top:1px}.piano-flow .pf-head a,.piano-flow .pf-head button{min-height:35px;min-width:35px}}
+:root{--pf-ink:#e9f3ff;--accent:#71efff;color-scheme:dark;background:#070b19}
+body.piano-flow{--pf-head:clamp(47px,6.9vh,63px);--pf-bottom:0px;background:#070b19;color:var(--pf-ink)}
+body.piano-flow.pf-dock:not(.cinema){--pf-bottom:calc(var(--dock,0px) + max(9px,env(safe-area-inset-bottom)))}
+.piano-flow .pf-head{position:fixed;inset:0 0 auto;height:var(--pf-head);z-index:7;display:flex;align-items:center;gap:clamp(6px,1.25vw,14px);padding:3px max(12px,3vw);background:linear-gradient(110deg,#0b1225 0%,#14182d 58%,#161429);color:#f1f4ff;border-bottom:1px solid #7b8ab637}
+.piano-flow .pf-head a,.piano-flow .pf-head button{border:1px solid #9aaee237;background:#7589c00a;color:inherit;min-width:38px;min-height:38px;border-radius:12px;padding:4px;line-height:1}
+.piano-flow .pf-head #pfMusic{padding:5px 12px;min-width:64px;border-radius:19px;font-size:13px}.piano-flow .pf-head #pfMusic[aria-expanded=true]{border-color:#7bdceda3;background:#216a8344}
+.pf-title{margin-right:auto;min-width:0;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:9px;align-items:center}.pf-title::before{content:'';grid-row:1/3;width:17px;height:24px;transform:skew(-11deg);background:linear-gradient(90deg,#76f6ff 0 20%,transparent 21% 34%,#9ea1ff 35% 58%,transparent 59% 70%,#e897f7 71%);clip-path:polygon(0 41%,22% 41%,22% 7%,54% 7%,54% 24%,100% 24%,100% 78%,73% 78%,73% 100%,34% 100%,34% 87%,0 87%)}
+.pf-title strong{font:650 clamp(18px,3.7vw,25px)/1 system-ui,sans-serif;letter-spacing:-.047em}.pf-title small{margin-top:3px;font:500 10px/1 system-ui;color:#a2b0c9}
+#pfStage{position:fixed;inset:var(--pf-head) 0 var(--pf-bottom);overflow:hidden;background:#080d21 url('./art/salle.svg?v=2') center center/cover no-repeat;isolation:isolate}
+#pfCanvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:manipulation;user-select:none}#pfCanvas:focus-visible{outline:2px solid #7edfff;outline-offset:-3px}
+.piano-flow:not(.pf-dock) #deck,.piano-flow.cinema #deck{display:none}.piano-flow #deck :is(#tempo,#outputMix){display:none!important}.piano-flow #deck{--accent:#86e9f2;background:linear-gradient(110deg,#101a34f5,#111629f7 68%,#22162df5);border-color:#9ca9ed4b}.piano-flow:not(.pf-dock) aside{display:none!important}
+@media(max-height:420px){body.piano-flow{--pf-head:41px}.pf-title strong{font-size:18px}.pf-title small{font-size:9px;margin-top:2px}.piano-flow .pf-head a,.piano-flow .pf-head button{min-height:34px;min-width:34px}}
