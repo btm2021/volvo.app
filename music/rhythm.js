@@ -14,7 +14,7 @@ window.rhythm=(()=>{
   const el=id=>document.getElementById(id);
   const clock=()=>performance.now();
   let key='',meta=0,bpm=0,offset=0,base=0,stamp=0,playing=false,last=null;
-  let taps=[],manual=false;
+  let taps=[],manual=false,trackId=null,revision=0;
   const position=()=>base+(playing?Math.min(1500,Math.max(0,clock()-stamp)):0);
   function label(message){
     const value=bpm?Math.round(bpm)+' BPM':'Nhịp';
@@ -35,7 +35,7 @@ window.rhythm=(()=>{
     const id=sound?.id||sound?.permalink_url;
     const next=id?'fjord.beat.'+id:'';
     if(next&&key===next)return;
-    key=next;
+    key=next;trackId=id??null;revision++;
     const v=Number(sound?.bpm)||Number(sound?.title?.match(/\b(\d{2,3})\s*bpm\b/i)?.[1]);
     meta=v>=40&&v<=240?v:0;
 
@@ -44,12 +44,12 @@ window.rhythm=(()=>{
   }
   function progress(ms){
     if(!Number.isFinite(ms))return;
-    if(Math.abs(ms-position())>400)last=null;
+    if(Math.abs(ms-position())>250){last=null;revision++}
     base=ms;stamp=clock();
   }
   function status(on){
     window.fjordOutput?.status(on);
-    base=position();stamp=clock();playing=on;last=null;
+    base=position();stamp=clock();if(playing!==on)revision++;playing=on;last=null;
     if(!on)taps=[];
   }
   function median(values){
@@ -94,6 +94,10 @@ window.rhythm=(()=>{
     last=n;
     return {beat,pulse:Math.exp(-6*(phase-n))};
   }
+  function transport(){
+    return {source:'web',trackId,positionMs:position(),sampledAtMs:stamp,revision,
+      playing:playing&&!document.hidden&&clock()-stamp<=1500,buffering:false,seeking:false};
+  }
   restore();
-  return {track,status,progress,sample,position};
+  return {track,status,progress,sample,position,transport};
 })();

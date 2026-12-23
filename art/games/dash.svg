@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Vượt Nhịp, cánh buồm giấy trên đường gió">
+<defs><linearGradient id="n" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#24505a"/><stop offset="1" stop-color="#102b33"/></linearGradient></defs>
+<rect width="128" height="128" rx="25" fill="url(#n)"/><circle cx="94" cy="34" r="15" fill="#f4bf7a"/>
+<path d="M8 112 32 86l19 5 21-33 37 26 19-17v37q0 24-24 24H25Z" fill="#417a75"/>
+<path d="m0 96 23 3 22-11 24 10 59-10v13l-59 12-24-12-22 10L0 108Z" fill="#112e38"/>
+<path d="m22 80 50-48 18 46-43-12Z" fill="#ffe0ad"/><path d="m22 80 50-48-25 34Z" fill="#f69b64"/><path d="m47 66 25-34-10 35 28 11Z" fill="#cf6850"/>
+<path d="m17 86 32-10 31 2-26 8-17 1Z" fill="#b3eee0"/><path d="m7 87 12-5m-9 11 18-5" fill="none" stroke="#e9d69b" stroke-linecap="round" stroke-width="2"/>
+<path d="m83 99 8-9 8 9m-15 5h17" fill="none" stroke="#f2b67c" stroke-width="3" stroke-linejoin="round"/>
+</svg>

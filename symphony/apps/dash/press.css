@@ -1,0 +1,18 @@
+:root{--accent:#ffb973;--dash-mint:#96ebcf}
+#welcomeOverlay{--game-cover:url('../../../art/games/dash-cover.svg');background:linear-gradient(0deg,#0b2630 30%,#0b263016 90%),var(--game-cover) center top / cover no-repeat #0b2630}
+#dashMusic,#dashPractice{font:650 13px system-ui;letter-spacing:.02em}
+#dashRun{position:fixed;inset:max(66px,env(safe-area-inset-top)) 0 calc(var(--dock,0px) + max(10px,env(safe-area-inset-bottom)));display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:#102e35;isolation:isolate;overflow:hidden}
+.dash-readout,.dash-inputs{padding-inline:max(16px,env(safe-area-inset-left),4vw) max(16px,env(safe-area-inset-right),4vw)}
+.dash-readout{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#102d34;padding-block:9px;color:#ecf6da;border-bottom:1px solid #94bba44d}
+.dash-readout span,.dash-readout small{display:block;color:#a7cfba;font:650 11px/1.3 system-ui;text-transform:uppercase;letter-spacing:.13em}
+#dashHint{display:block;font:550 clamp(13px,2vw,17px)/1.3 system-ui;margin-top:2px}
+.dash-count{text-align:right;white-space:nowrap}
+#dashScore{font:700 clamp(20px,3.5vw,30px)/1.05 ui-monospace,monospace;color:var(--accent);font-variant-numeric:tabular-nums}
+#dashStage{position:relative;min-height:0}#dashCanvas{position:absolute;width:100%;height:100%;inset:0;touch-action:none;outline-offset:-3px}
+.dash-inputs{display:grid;grid-template-columns:1fr 1fr auto;align-items:center;gap:8px;padding-block:8px;background:#102d34;border-top:1px solid #5c867580}
+.dash-inputs button{min-height:48px;border-radius:9px;letter-spacing:.02em;white-space:nowrap}.dash-inputs button span{font-size:1.2em}
+#dashJump{background:#f5b779;color:#201e1c}#dashSlide{background:#98d8c2;color:#12342f}
+#dashPractice{color:#dce8d2;background:#23434a;border:1px solid #698b83}#dashPractice[aria-pressed=true]{color:#ffe4af;border-color:#c99b65}
+body.cinema #dashRun{top:env(safe-area-inset-top,0px)}
+@media(max-height:440px){#dashRun{top:52px}.dash-readout{padding-block:3px}.dash-inputs{padding-block:3px}.dash-inputs button{min-height:43px}}
+@media(max-width:380px){.dash-inputs,.dash-readout{padding-inline:9px}.dash-inputs{gap:5px}.dash-inputs button{padding-inline:7px;font-size:14px}#dashPractice{font-size:12px}}

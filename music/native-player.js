@@ -11,7 +11,8 @@
     ? window.FjordMusic : null;
 
   let channel = null, state = null, queue = [], queueKey = null;
-  let seekOwner = null;
+  let seekOwner = null, rhythmRevision = 0, rhythmSeek = null;
+  let rhythmBase = 0, rhythmStamp = -Infinity;
   let lastState = -Infinity, lastSubscribe = -Infinity, paintingIcon = null, paintedConnection = null, artKey = '';
   let frame = null, frameAt = -Infinity, kickAt = -Infinity, kickPending = false, bassFloor = 0;
   let signalStatus = 'idle';
@@ -23,6 +24,20 @@
     const ms = state.positionMs + (audible() ? Math.min(1500, now() - lastState) : 0);
     return state.durationMs ? Math.min(ms, state.durationMs) : ms;
   };
+  // This is the shared player's estimated media clock, not a new player.
+  // These v1 bridge events do not carry a speaker-render timestamp.
+  const rhythmPosition = t => rhythmBase + (audible() ? Math.min(2000,Math.max(0,t-rhythmStamp)) : 0);
+  function rhythmTransport() {
+    const t = now();
+    if (rhythmSeek && t - rhythmSeek.sentAt > 1500) rhythmSeek = null;
+    // v1 reports whole seconds. Stabilize between heartbeats without claiming
+    // sub-second alignment to the speaker.
+    const estimate = rhythmPosition(t);
+    return {source:'native', trackId:state?.trackId ?? null,
+      positionMs:state?.durationMs ? Math.min(state.durationMs,estimate) : estimate,
+      sampledAtMs:lastState, precisionMs:1000, revision:rhythmRevision, playing:audible() && t-lastState <= 2000,
+      buffering:state?.buffering === true, seeking:rhythmSeek !== null};
+  }
   function clearSignal(status = 'idle') {
     frame = null; frameAt = kickAt = -Infinity; kickPending = false; bassFloor = 0;
     signalStatus = status;
@@ -72,12 +87,12 @@
     if (!audible() || !frame || t - frameAt > 250) return null;
     const beat = kickPending && t - kickAt < 150 && frame.level > 0;
     kickPending = false;
-    return {...frame, beat};
+    return {...frame, beat, sampledAtMs:frameAt, onsetAtMs:beat ? kickAt : null};
   }
   // Both game APIs share the same measurements. The beat is consumed once;
   // no microphone, generated BPM, or simulated levels when a source has no FFT.
   window.fjordOutput = {sample};
-  window.rhythm = {position, sample:() => sample() || quiet};
+  window.rhythm = {position, transport:rhythmTransport, sample:() => sample() || quiet};
 
   const fft = document.createElement('small');
   fft.id = 'outputMix'; fft.textContent = 'FFT · dừng';
@@ -145,9 +160,21 @@
     };
     const changed = !state || next.trackId !== state.trackId || next.index !== state.index;
     const wasLive = live();
-    if (changed || !wasLive || next.playing !== state.playing || next.buffering !== state.buffering)
-      clearSignal();
-    state = next; lastState = now();
+    const t = now(), predicted = rhythmPosition(t);
+    const phaseChanged = changed || !wasLive || next.playing !== state.playing ||
+      next.buffering !== state.buffering || Math.abs(next.positionMs-predicted) > 1850;
+    const seekLanded = rhythmSeek && Math.abs(next.positionMs-rhythmSeek.target) < 1000;
+    if (changed || seekLanded) rhythmSeek = null;
+    if (phaseChanged || seekLanded) {
+      rhythmRevision++; clearSignal();
+      rhythmBase = seekLanded ? Math.max(next.positionMs,Math.min(next.positionMs+999,predicted)) : next.positionMs;
+    } else {
+      // A heartbeat reporting 4 s describes any position in [4000, 4999].
+      const target = Math.min(next.positionMs+999,Math.max(next.positionMs,predicted));
+      rhythmBase = predicted + Math.max(-60,Math.min(60,target-predicted));
+    }
+    rhythmStamp = t;
+    state = next; lastState = t;
     // Heartbeats omit the queue. An explicit empty array, on the other hand,
     // means the Music library is empty and must also clear the game's queue.
     const synced = Array.isArray(s.queue);
@@ -215,8 +242,13 @@
   };
   seek.onchange = () => {
     const owner = seekOwner; seekOwner = null;
-    if (live() && owner?.durationMs && owner.id === state.trackId && owner.index === state.index)
-      send('seek', {trackId:owner.id, positionMs:Math.round(owner.durationMs * seek.value / 1000)});
+    if (live() && owner?.durationMs && owner.id === state.trackId && owner.index === state.index) {
+      const target = Math.round(owner.durationMs * seek.value / 1000);
+      if (send('seek', {trackId:owner.id, positionMs:target})) {
+        rhythmRevision++; rhythmSeek = {target,sentAt:now()};
+        rhythmBase = target; rhythmStamp = rhythmSeek.sentAt; clearSignal();
+      }
+    }
     paint();
   };
   const start = $('startChill');
@@ -227,7 +259,7 @@
       try { channel.postMessage(JSON.stringify({v:1, cmd:'unsubscribe'})); } catch {}
       channel.onmessage = null; channel = null;
     }
-    seekOwner = null; clearSignal(); lastState = -Infinity;
+    seekOwner = rhythmSeek = null; rhythmRevision++; clearSignal(); lastState = -Infinity;
   }
   function resume() { clearSignal(); lastState = -Infinity; subscribe(); paint(); }
   // Losing or hiding a game only drops the visual subscription, not the music.
